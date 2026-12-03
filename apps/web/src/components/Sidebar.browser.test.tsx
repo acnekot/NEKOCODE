@@ -1278,9 +1278,9 @@ describe("sidebar thread card layout", () => {
           pullRequests: [
             {
               host: "github.com",
-              repository: "pingdotgg/t3code",
+              repository: "acnekot/nekocode",
               number: 4242,
-              url: "https://github.com/pingdotgg/t3code/pull/4242",
+              url: "https://github.com/acnekot/nekocode/pull/4242",
               source: "manual" as const,
               linkedAt: "2026-01-01T00:00:00.000Z",
               snapshot: null,
@@ -1291,10 +1291,10 @@ describe("sidebar thread card layout", () => {
             {
               tracker: IssueTrackerKind.make("github"),
               host: "github.com",
-              scope: "pingdotgg/t3code",
+              scope: "acnekot/nekocode",
               key: "123",
               projectId: shortProject.id,
-              url: "https://github.com/pingdotgg/t3code/issues/123",
+              url: "https://github.com/acnekot/nekocode/issues/123",
               source: "manual" as const,
               linkedAt: "2026-01-01T00:00:00.000Z",
               displayKey: "#123",

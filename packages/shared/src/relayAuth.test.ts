@@ -19,17 +19,17 @@ const captureError = (run: () => unknown): unknown => {
 
 describe("Clerk relay auth", () => {
   it("derives a custom Frontend API hostname from a Clerk publishable key", () => {
-    expect(clerkFrontendApiHostnameFromPublishableKey(clerkPublishableKey("clerk.t3.codes"))).toBe(
-      "clerk.t3.codes",
-    );
-    expect(clerkFrontendApiUrlFromPublishableKey(clerkPublishableKey("clerk.t3.codes"))).toBe(
-      "https://clerk.t3.codes",
-    );
+    expect(
+      clerkFrontendApiHostnameFromPublishableKey(clerkPublishableKey("clerk.nekocode.invalid")),
+    ).toBe("clerk.nekocode.invalid");
+    expect(
+      clerkFrontendApiUrlFromPublishableKey(clerkPublishableKey("clerk.nekocode.invalid")),
+    ).toBe("https://clerk.nekocode.invalid");
   });
 
   it("reports semantic frontend API failures without inventing a cause", () => {
     const emptyError = captureError(() => clerkFrontendApiUrlFromPublishableKey("pk_test_"));
-    const pathFrontendApi = "clerk.t3.codes/path";
+    const pathFrontendApi = "clerk.nekocode.invalid/path";
     const pathError = captureError(() =>
       clerkFrontendApiUrlFromPublishableKey(clerkPublishableKey(pathFrontendApi)),
     );

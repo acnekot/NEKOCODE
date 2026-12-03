@@ -574,9 +574,9 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     ),
   );
 
-  it.effect("identifies codex exec as T3 Code", () =>
+  it.effect("identifies codex exec as nekocode", () =>
     withFakeCodexEnv(
-      { output: JSON.stringify({ title: "Live title" }), requireOriginator: "T3 Code" },
+      { output: JSON.stringify({ title: "Live title" }), requireOriginator: "nekocode" },
       (textGeneration) =>
         Effect.gen(function* () {
           const result = yield* textGeneration.generateThreadTitle({

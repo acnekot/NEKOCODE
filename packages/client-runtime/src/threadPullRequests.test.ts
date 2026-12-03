@@ -53,9 +53,9 @@ function link(
 ): ThreadPullRequestLink {
   return {
     host: "github.com",
-    repository: "pingdotgg/t3code",
+    repository: "acnekot/nekocode",
     number,
-    url: `https://github.com/pingdotgg/t3code/pull/${number}`,
+    url: `https://github.com/acnekot/nekocode/pull/${number}`,
     source: "manual",
     linkedAt: `2026-01-01T00:00:${String(number).padStart(2, "0")}.000Z`,
     snapshot: null,
@@ -172,7 +172,7 @@ describe("resolveThreadCurrentPullRequest", () => {
       kind: "native" as const,
       id: "s1",
       number: 1,
-      url: "https://github.com/pingdotgg/t3code/stacks/1",
+      url: "https://github.com/acnekot/nekocode/stacks/1",
       base: "main",
       layers: [
         { number: 10, headBranch: "a", state: "open" as const },
@@ -261,7 +261,7 @@ describe("resolveThreadPullRequestChains", () => {
           kind: "native",
           id: "80",
           number: 80,
-          url: "https://github.com/pingdotgg/t3code/stacks/80",
+          url: "https://github.com/acnekot/nekocode/stacks/80",
           base: "main",
           layers: (number < 83
             ? [79, 37, 38, 39, 76, 18, 20]
@@ -296,7 +296,7 @@ describe("resolveThreadPullRequestChains", () => {
           kind: "native",
           id: "s1",
           number: 1,
-          url: "https://github.com/pingdotgg/t3code/stacks/1",
+          url: "https://github.com/acnekot/nekocode/stacks/1",
           base: "main",
           layers: numbers.map((number) => ({ number, headBranch: `pr-${number}`, state: "open" })),
         },
@@ -314,7 +314,7 @@ describe("resolveThreadPullRequestChains", () => {
       kind: "native" as const,
       id: "s1",
       number: 1,
-      url: "https://github.com/pingdotgg/t3code/stacks/1",
+      url: "https://github.com/acnekot/nekocode/stacks/1",
       base: "main",
       layers: [
         { number: 5, headBranch: "a", state: "merged" as const },
@@ -364,7 +364,7 @@ describe("chain selection and badge state", () => {
       kind: "native" as const,
       id: "native-1",
       number: 1,
-      url: "https://github.com/pingdotgg/t3code/stacks/1",
+      url: "https://github.com/acnekot/nekocode/stacks/1",
       base: "main",
       layers: [
         { number: 2, headBranch: "base", state: "merged" as const },
@@ -465,7 +465,7 @@ describe("threadSearchPullRequests", () => {
     projectId: ProjectId.make("project"),
     repository: "PingDotGG/T3Code",
     number: 42,
-    url: "https://github.com/pingdotgg/t3code/pull/42",
+    url: "https://github.com/acnekot/nekocode/pull/42",
   };
 
   it("drops a branch PR that duplicates a titled link", () => {
@@ -483,7 +483,7 @@ describe("threadSearchPullRequests", () => {
       {
         number: 42,
         title: "Fix login crash",
-        references: ["pingdotgg/t3code#42", "https://github.com/pingdotgg/t3code/pull/42"],
+        references: ["acnekot/nekocode#42", "https://github.com/acnekot/nekocode/pull/42"],
       },
     ]);
   });
@@ -497,7 +497,7 @@ describe("threadSearchPullRequests", () => {
             link(42, {
               host: "gitlab.com",
               source,
-              url: "https://gitlab.com/pingdotgg/t3code/-/merge_requests/42",
+              url: "https://gitlab.com/acnekot/nekocode/-/merge_requests/42",
             }),
           ],
         }).flatMap((entry) => entry.references),
@@ -528,8 +528,8 @@ describe("threadSearchPullRequests", () => {
 
   it("drops a branch PR the user unlinked through a comment or files-tab link", () => {
     for (const url of [
-      "https://github.com/pingdotgg/t3code/pull/42#issuecomment-42",
-      "https://github.com/pingdotgg/t3code/pull/42/files#r123",
+      "https://github.com/acnekot/nekocode/pull/42#issuecomment-42",
+      "https://github.com/acnekot/nekocode/pull/42/files#r123",
     ]) {
       expect(
         threadSearchPullRequests({
@@ -556,7 +556,7 @@ describe("threadSearchPullRequests", () => {
         {
           number: 42,
           title: "Fix auth",
-          references: ["pingdotgg/t3code#42", url, branchPullRequest.url],
+          references: ["acnekot/nekocode#42", url, branchPullRequest.url],
         },
       ]);
       expect(
@@ -580,8 +580,8 @@ describe("threadPullRequestSearchTerms", () => {
       ],
     });
     expect(terms).toContain("#12");
-    expect(terms).toContain("pingdotgg/t3code#12");
-    expect(terms).toContain("https://github.com/pingdotgg/t3code/pull/12");
+    expect(terms).toContain("acnekot/nekocode#12");
+    expect(terms).toContain("https://github.com/acnekot/nekocode/pull/12");
     expect(terms).toContain("Fix login");
     expect(terms).toContain("#34");
     expect(terms.join(" ")).not.toContain("56");
@@ -591,9 +591,9 @@ describe("threadPullRequestSearchTerms", () => {
 it("searches the legacy projection when old environments decode to an empty links list", () => {
   const linkedPullRequest = {
     projectId: ProjectId.make("project"),
-    repository: "pingdotgg/t3code",
+    repository: "acnekot/nekocode",
     number: 12,
-    url: "https://github.com/pingdotgg/t3code/pull/12",
+    url: "https://github.com/acnekot/nekocode/pull/12",
   };
   expect(threadPullRequestSearchTerms({ pullRequests: [], linkedPullRequest })).toContain("#12");
   expect(

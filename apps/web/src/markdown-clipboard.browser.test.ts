@@ -64,18 +64,18 @@ describe("restoring pasted Markdown links", () => {
     {
       case: "bare web addresses that URL normalization rewrites",
       plain:
-        "See https://t3.codes, https://de.wikipedia.org/wiki/Straße, https://T3.CODES/docs, https://t3.codes:443/docs, http://t3.codes:80/docs, https://t3.codes?q=1, and https://t3.codes#top.",
-      html: '<p>See <a href="https://t3.codes/">https://t3.codes</a>, <a href="https://de.wikipedia.org/wiki/Stra%C3%9Fe">https://de.wikipedia.org/wiki/Straße</a>, <a href="https://t3.codes/docs">https://T3.CODES/docs</a>, <a href="https://t3.codes/docs">https://t3.codes:443/docs</a>, <a href="http://t3.codes/docs">http://t3.codes:80/docs</a>, <a href="https://t3.codes/?q=1">https://t3.codes?q=1</a>, and <a href="https://t3.codes/#top">https://t3.codes#top</a>.</p>',
+        "See https://github.com/acnekot/nekocode, https://de.wikipedia.org/wiki/Straße, https://T3.CODES/docs, https://github.com/acnekot/nekocode:443/docs, http://nekocode:80/docs, https://github.com/acnekot/nekocode?q=1, and https://github.com/acnekot/nekocode#top.",
+      html: '<p>See <a href="https://github.com/acnekot/nekocode">https://github.com/acnekot/nekocode</a>, <a href="https://de.wikipedia.org/wiki/Stra%C3%9Fe">https://de.wikipedia.org/wiki/Straße</a>, <a href="https://github.com/acnekot/nekocode/tree/main/docs/user">https://T3.CODES/docs</a>, <a href="https://github.com/acnekot/nekocode/tree/main/docs/user">https://github.com/acnekot/nekocode:443/docs</a>, <a href="http://nekocode/docs">http://nekocode:80/docs</a>, <a href="https://github.com/acnekot/nekocode?q=1">https://github.com/acnekot/nekocode?q=1</a>, and <a href="https://github.com/acnekot/nekocode#top">https://github.com/acnekot/nekocode#top</a>.</p>',
       expected:
-        "See https://t3.codes, https://de.wikipedia.org/wiki/Straße, https://T3.CODES/docs, https://t3.codes:443/docs, http://t3.codes:80/docs, https://t3.codes?q=1, and https://t3.codes#top.",
+        "See https://github.com/acnekot/nekocode, https://de.wikipedia.org/wiki/Straße, https://T3.CODES/docs, https://github.com/acnekot/nekocode:443/docs, http://nekocode:80/docs, https://github.com/acnekot/nekocode?q=1, and https://github.com/acnekot/nekocode#top.",
     },
     {
       case: "URL-shaped labels whose destination differs or cannot autolink bare",
       plain:
-        "Check https://t3.codes, https://t3.codes/docs, http://t3.codes, https://T3.CODES/docs., and https://t3.codes/a b.",
-      html: '<p>Check <a href="https://example.org/other">https://t3.codes</a>, <a href="https://t3.codes/docs/">https://t3.codes/docs</a>, <a href="https://t3.codes/">http://t3.codes</a>, <a href="https://t3.codes/docs.">https://T3.CODES/docs.</a>, and <a href="https://t3.codes/a%20b">https://t3.codes/a b</a>.</p>',
+        "Check https://github.com/acnekot/nekocode, https://github.com/acnekot/nekocode/tree/main/docs/user, http://nekocode, https://T3.CODES/docs., and https://github.com/acnekot/nekocodea b.",
+      html: '<p>Check <a href="https://example.org/other">https://github.com/acnekot/nekocode</a>, <a href="https://github.com/acnekot/nekocode/tree/main/docs/user/">https://github.com/acnekot/nekocode/tree/main/docs/user</a>, <a href="https://github.com/acnekot/nekocode">http://nekocode</a>, <a href="https://github.com/acnekot/nekocode/tree/main/docs/user.">https://T3.CODES/docs.</a>, and <a href="https://github.com/acnekot/nekocodea%20b">https://github.com/acnekot/nekocodea b</a>.</p>',
       expected:
-        "Check [https://t3.codes](https://example.org/other), [https://t3.codes/docs](https://t3.codes/docs/), [http://t3.codes](https://t3.codes/), [https://T3.CODES/docs.](https://t3.codes/docs.), and [https://t3.codes/a b](https://t3.codes/a%20b).",
+        "Check [https://github.com/acnekot/nekocode](https://example.org/other), [https://github.com/acnekot/nekocode/tree/main/docs/user](https://github.com/acnekot/nekocode/tree/main/docs/user/), [http://nekocode](https://github.com/acnekot/nekocode), [https://T3.CODES/docs.](https://github.com/acnekot/nekocode/tree/main/docs/user.), and [https://github.com/acnekot/nekocodea b](https://github.com/acnekot/nekocodea%20b).",
     },
   ])("keeps $case", ({ plain, html, expected }) => {
     expect(restorePastedMarkdownLinks(plain, html)).toBe(expected);

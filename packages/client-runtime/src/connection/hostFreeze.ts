@@ -33,6 +33,6 @@ export function hostFreezeNotice(
               },
             )}).`,
           )
-        : resolve(msg`T3 Code on ${{ host: hostLabel }} was too busy to answer.`),
+        : resolve(msg`nekocode on ${{ host: hostLabel }} was too busy to answer.`),
   };
 }

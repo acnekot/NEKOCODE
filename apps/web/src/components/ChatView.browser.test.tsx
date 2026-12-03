@@ -175,9 +175,9 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
       pullRequests: [
         {
           host: "github.com",
-          repository: "pingdotgg/t3code",
+          repository: "acnekot/nekocode",
           number: 124,
-          url: "https://github.com/pingdotgg/t3code/pull/124",
+          url: "https://github.com/acnekot/nekocode/pull/124",
           source: "manual",
           linkedAt: "2026-01-01T00:00:00.000Z",
           snapshot: null,
@@ -243,9 +243,9 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
         ? []
         : [
             {
-              repository: "pingdotgg/t3code",
+              repository: "acnekot/nekocode",
               number: 124,
-              url: "https://github.com/pingdotgg/t3code/pull/124",
+              url: "https://github.com/acnekot/nekocode/pull/124",
               title: "Fix keyboard shortcuts",
               state: "open",
               isDraft: false,
@@ -664,7 +664,7 @@ it.each([
 
     const editor = page.getByTestId("composer-editor");
     await userEvent.click(editor);
-    const url = `https://app.t3.codes/threads/${ENVIRONMENT_ID}/${linked.id}`;
+    const url = `https://app.nekocode.invalid/threads/${ENVIRONMENT_ID}/${linked.id}`;
     const clipboardData = new DataTransfer();
     clipboardData.setData("text/plain", `See ${url}`);
     clipboardData.setData(

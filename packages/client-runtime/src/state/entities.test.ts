@@ -25,13 +25,13 @@ describe("V2 client presentation", () => {
   it("stops showing the branch pull request once it is unlinked", () => {
     const branchPullRequest = {
       projectId: v2ThreadShell.projectId,
-      repository: "pingdotgg/t3code",
+      repository: "acnekot/nekocode",
       number: 7,
-      url: "https://github.com/pingdotgg/t3code/pull/7",
+      url: "https://github.com/acnekot/nekocode/pull/7",
     };
     const link = {
       host: "github.com",
-      repository: "pingdotgg/t3code",
+      repository: "acnekot/nekocode",
       number: 7,
       url: branchPullRequest.url,
       source: "manual" as const,
