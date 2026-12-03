@@ -3,12 +3,10 @@ import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import { describe, expect, it } from "@effect/vitest";
 import * as NodeCryptoLayer from "@effect/platform-node/NodeCrypto";
 import * as Effect from "effect/Effect";
-import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type * as Cloudflare from "@alchemy.run/cloudflare";
 import * as FcmDeliveryQueueConsumer from "./FcmDeliveryQueueConsumer.ts";
 
 import * as RelayConfiguration from "../Config.ts";
@@ -73,9 +71,8 @@ const config = {
     bundleId: "unused",
     privateKey: Redacted.make("unused"),
   },
-  clerkSecretKey: Redacted.make("unused"),
-  clerkPublishableKey: "unused",
-  clerkJwtAudience: "unused",
+  fallbackTunnelEnabled: true,
+  defaultManagedTunnelLimit: 3,
   apnsDeliveryJobSigningSecret: Redacted.make("unused"),
   cloudMintPrivateKey: Redacted.make("unused"),
   cloudMintPublicKey: "unused",
@@ -645,11 +642,9 @@ describe("FCM queue message isolation", () => {
     (failure) => {
       const h = harness();
       const outcomes = new Map<string, "ack" | "retry">();
-      const message = (id: string, body: unknown): Cloudflare.Queues.Message<unknown> => ({
+      const message = (id: string, body: unknown): FcmDeliveryQueueConsumer.FcmQueueMessage => ({
         id,
         body,
-        timestamp: DateTime.toDateUtc(DateTime.makeUnsafe(0)),
-        attempts: 1,
         ack: () => {
           if (!outcomes.has(id)) outcomes.set(id, "ack");
         },
@@ -673,7 +668,7 @@ describe("FCM queue message isolation", () => {
           ),
           Stream.runForEach(FcmDeliveryQueueConsumer.processMessage),
         );
-        // Cloudflare ignores Alchemy's final batch acknowledgements for already-retried messages.
+        // A message keeps its first decision, so a late acknowledgement cannot undo a retry.
         for (const item of batch) item.ack();
         expect([...outcomes]).toEqual([
           ["failed", "retry"],

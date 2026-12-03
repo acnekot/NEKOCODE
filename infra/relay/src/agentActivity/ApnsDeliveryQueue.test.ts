@@ -1,7 +1,5 @@
 import * as NodeCryptoLayer from "@effect/platform-node/NodeCrypto";
 import { describe, expect, it } from "@effect/vitest";
-import * as Alchemy from "alchemy";
-import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -18,9 +16,8 @@ const config: RelayConfiguration.RelayConfiguration["Service"] = {
     bundleId: "dev.acnekot.test",
     environment: "sandbox",
   },
-  clerkSecretKey: Redacted.make("clerk-secret"),
-  clerkPublishableKey: "pk_test_test",
-  clerkJwtAudience: "t3-code-relay",
+  fallbackTunnelEnabled: true,
+  defaultManagedTunnelLimit: 3,
   apnsDeliveryJobSigningSecret: Redacted.make("apns-job-secret"),
   cloudMintPrivateKey: Redacted.make("cloud-private-key"),
   cloudMintPublicKey: "cloud-public-key",
@@ -29,18 +26,17 @@ const config: RelayConfiguration.RelayConfiguration["Service"] = {
 };
 
 describe("ApnsDeliveryQueue", () => {
-  it.effect("does not require the deployment RuntimeContext when building the Worker layer", () => {
+  it.effect("signs and hands each push notification to the sender", () => {
     const sent: unknown[] = [];
-    const sender: Cloudflare.Queues.WriteQueueClient = {
-      raw: Effect.die("raw queue binding is not used"),
-      send: (body) =>
-        Effect.sync(() => {
-          sent.push(body);
+    const layer = ApnsDeliveryQueue.layer.pipe(
+      Layer.provide(
+        Layer.succeed(ApnsDeliveryQueue.ApnsDeliveryQueueSender, {
+          send: (body) =>
+            Effect.sync(() => {
+              sent.push(body);
+            }),
         }),
-      sendBatch: () => Effect.die("batch queue binding is not used"),
-    };
-    const runtimeContext = {} as Alchemy.BaseRuntimeContext;
-    const layer = ApnsDeliveryQueue.layerCloudflareQueues(sender, runtimeContext).pipe(
+      ),
       Layer.provide(NodeCryptoLayer.layer),
       Layer.provide(RelayConfiguration.layer(config)),
     );

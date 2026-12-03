@@ -1,6 +1,3 @@
-import * as CloudflareRetry from "@distilled.cloud/cloudflare/Retry";
-import * as Alchemy from "alchemy";
-import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -22,6 +19,7 @@ import type {
   RelayManagedEndpointRuntimeConfig,
 } from "@t3tools/contracts/relay";
 
+import * as CloudflareApi from "../cloudflare/CloudflareApi.ts";
 import * as RelayConfiguration from "../Config.ts";
 import {
   managedEndpointDigestInput,
@@ -31,7 +29,6 @@ import {
 } from "../deploymentConfig.ts";
 import * as CloudflareApiPause from "./CloudflareApiPause.ts";
 import * as ManagedEndpointAllocations from "./ManagedEndpointAllocations.ts";
-import * as ManagedTunnelBinding from "./ManagedTunnelBinding.ts";
 import * as ManagedTunnelLimits from "./ManagedTunnelLimits.ts";
 
 export class ManagedEndpointProvisioningNotConfigured extends Schema.TaggedError<ManagedEndpointProvisioningNotConfigured>()(
@@ -483,17 +480,6 @@ export function cloudflareRetryAfterMillis(cause: unknown): number | undefined {
   return undefined;
 }
 
-// The SDK's default policy sleeps through Retry-After inside the request, which
-// held every caller until its timeout and kept the account over its limit.
-// Rate limits surface at once instead; other transient failures still retry.
-const withoutRateLimitRetries: CloudflareRetry.Factory = (lastError) => {
-  const defaults = CloudflareRetry.makeDefault(lastError);
-  return {
-    ...defaults,
-    while: (error) => !isCloudflareRateLimited(error) && (defaults.while?.(error) ?? false),
-  };
-};
-
 // Every isolate rereads the shared pause at most this often, so a quiet
 // period costs one query per isolate rather than one per Cloudflare call.
 const CLOUDFLARE_PAUSE_REFRESH_MILLIS = 5_000;
@@ -503,7 +489,7 @@ const CLOUDFLARE_PAUSE_REFRESH_MILLIS = 5_000;
  * call is too, from any isolate. Failing them without a request leaves the
  * account room to recover instead of extending the limit.
  */
-const makeCloudflareApiGate = (alchemyRuntimeContext: Alchemy.BaseRuntimeContext) => {
+const makeCloudflareApiGate = () => {
   let pausedUntilMillis = 0;
   let checkedAtMillis = Number.NEGATIVE_INFINITY;
   return (pause: CloudflareApiPause.CloudflareApiPause["Service"]) => {
@@ -517,7 +503,7 @@ const makeCloudflareApiGate = (alchemyRuntimeContext: Alchemy.BaseRuntimeContext
       yield* pause.pauseUntil(until);
     });
     return <A, E>(
-      call: Effect.Effect<A, E, Alchemy.RuntimeContext>,
+      call: Effect.Effect<A, E>,
       timeout: Duration.Input = "8 seconds",
     ): Effect.Effect<A, E | CloudflareApiPaused | Cause.TimeoutError> =>
       Effect.gen(function* () {
@@ -536,12 +522,10 @@ const makeCloudflareApiGate = (alchemyRuntimeContext: Alchemy.BaseRuntimeContext
           );
         }
         return yield* call.pipe(
-          Effect.provideService(CloudflareRetry.Retry, withoutRateLimitRetries),
           Effect.timeout(timeout),
           Effect.tapError((cause) =>
             isCloudflareRateLimited(cause) ? recordRateLimit(cause) : Effect.void,
           ),
-          Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
         );
       });
   };
@@ -1615,13 +1599,9 @@ const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(ManagedEndpointProvider, make);
 
-export const layerCloudflareBindings = (
-  tunnelClient: ManagedTunnelBinding.ManagedTunnelClient,
-  dnsClient: Cloudflare.DNS.ReadWriteDnsClient,
-  alchemyRuntimeContext: Alchemy.BaseRuntimeContext,
-) => {
-  // Created once per isolate so its cached pause survives layer rebuilds.
-  const cloudflare = makeCloudflareApiGate(alchemyRuntimeContext);
+export const layerCloudflareApi = (api: CloudflareApi.CloudflareApi) => {
+  // Created once per process so its cached pause survives layer rebuilds.
+  const cloudflare = makeCloudflareApiGate();
   return layer.pipe(
     Layer.provideMerge(
       Layer.unwrap(
@@ -1632,7 +1612,7 @@ export const layerCloudflareBindings = (
           return Layer.mergeAll(
             layerTunnelClient({
               get: (tunnelId) =>
-                gate(tunnelClient.get(tunnelId)).pipe(
+                gate(api.getTunnel(tunnelId)).pipe(
                   Effect.mapError(
                     (cause) =>
                       new ManagedEndpointTunnelClientError({
@@ -1643,7 +1623,7 @@ export const layerCloudflareBindings = (
                   ),
                 ),
               list: (request, options) =>
-                gate(tunnelClient.list(request), options?.timeout).pipe(
+                gate(api.listTunnels(request), options?.timeout).pipe(
                   Effect.mapError(
                     (cause) =>
                       new ManagedEndpointTunnelClientError({
@@ -1654,7 +1634,7 @@ export const layerCloudflareBindings = (
                   ),
                 ),
               create: (request) =>
-                gate(tunnelClient.create(request)).pipe(
+                gate(api.createTunnel(request)).pipe(
                   Effect.mapError(
                     (cause) =>
                       new ManagedEndpointTunnelClientError({
@@ -1665,7 +1645,7 @@ export const layerCloudflareBindings = (
                   ),
                 ),
               putConfiguration: (tunnelId, config) =>
-                gate(tunnelClient.putConfiguration(tunnelId, config)).pipe(
+                gate(api.putTunnelConfiguration(tunnelId, config)).pipe(
                   Effect.mapError(
                     (cause) =>
                       new ManagedEndpointTunnelClientError({
@@ -1676,12 +1656,7 @@ export const layerCloudflareBindings = (
                   ),
                 ),
               getConfiguration: (tunnelId) =>
-                gate(tunnelClient.getConfiguration(tunnelId)).pipe(
-                  Effect.map(({ config }) => ({ ingress: config?.ingress ?? [] })),
-                  // Cloudflare reports a tunnel without remote configuration as code 1055, not 404.
-                  Effect.catchTags({
-                    TunnelConfigurationNotFound: () => Effect.succeed({ ingress: [] }),
-                  }),
+                gate(api.getTunnelConfiguration(tunnelId)).pipe(
                   Effect.mapError(
                     (cause) =>
                       new ManagedEndpointTunnelClientError({
@@ -1692,7 +1667,7 @@ export const layerCloudflareBindings = (
                   ),
                 ),
               getToken: (tunnelId) =>
-                gate(tunnelClient.getToken(tunnelId)).pipe(
+                gate(api.getTunnelToken(tunnelId)).pipe(
                   Effect.mapError(
                     (cause) =>
                       new ManagedEndpointTunnelClientError({
@@ -1703,7 +1678,7 @@ export const layerCloudflareBindings = (
                   ),
                 ),
               delete: (tunnelId) =>
-                gate(tunnelClient.delete(tunnelId)).pipe(
+                gate(api.deleteTunnel(tunnelId)).pipe(
                   Effect.mapError(
                     (cause) =>
                       new ManagedEndpointTunnelClientError({
@@ -1716,7 +1691,7 @@ export const layerCloudflareBindings = (
               disconnect: (tunnelId) =>
                 random.randomBytes(32).pipe(
                   Effect.flatMap((secret) =>
-                    gate(tunnelClient.disconnect(tunnelId, Base64.encode(secret))),
+                    gate(api.disconnectTunnel(tunnelId, Base64.encode(secret))),
                   ),
                   Effect.mapError(
                     (cause) =>
@@ -1730,12 +1705,10 @@ export const layerCloudflareBindings = (
             }),
             layerDnsClient({
               listRecords: (hostname) =>
-                gate(dnsClient.listDnsRecords({ search: hostname })).pipe(
-                  Effect.map((response) =>
-                    response.result.filter(
-                      (record): record is typeof record & { readonly id: string } =>
-                        typeof record.id === "string" &&
-                        normalizeHostname(record.name) === normalizeHostname(hostname),
+                gate(api.listDnsRecords(hostname)).pipe(
+                  Effect.map((records) =>
+                    records.filter(
+                      (record) => normalizeHostname(record.name) === normalizeHostname(hostname),
                     ),
                   ),
                   Effect.mapError(
@@ -1748,7 +1721,7 @@ export const layerCloudflareBindings = (
                   ),
                 ),
               createRecord: (request) =>
-                gate(dnsClient.createDnsRecord(request)).pipe(
+                gate(api.createDnsRecord(request)).pipe(
                   Effect.map((response) => ({ id: response.id })),
                   Effect.mapError(
                     (cause) =>
@@ -1760,7 +1733,7 @@ export const layerCloudflareBindings = (
                   ),
                 ),
               updateRecord: (dnsRecordId, request) =>
-                gate(dnsClient.updateDnsRecord(dnsRecordId, request)).pipe(
+                gate(api.updateDnsRecord(dnsRecordId, request)).pipe(
                   Effect.mapError(
                     (cause) =>
                       new ManagedEndpointDnsClientError({
@@ -1772,7 +1745,7 @@ export const layerCloudflareBindings = (
                   ),
                 ),
               deleteRecord: (dnsRecordId) =>
-                gate(dnsClient.deleteDnsRecord(dnsRecordId)).pipe(
+                gate(api.deleteDnsRecord(dnsRecordId)).pipe(
                   Effect.mapError(
                     (cause) =>
                       new ManagedEndpointDnsClientError({

@@ -2,20 +2,19 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 
 import { describe, expect, it } from "@effect/vitest";
-import * as Alchemy from "alchemy";
-import * as Cloudflare from "@alchemy.run/cloudflare";
-import * as ZeroTrust from "@distilled.cloud/cloudflare/zero-trust";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import * as CloudflareApi from "../cloudflare/CloudflareApi.ts";
 import * as RelayConfiguration from "../Config.ts";
 import * as CloudflareApiPause from "./CloudflareApiPause.ts";
 import * as ManagedEndpointAllocations from "./ManagedEndpointAllocations.ts";
 import * as ManagedEndpointProvider from "./ManagedEndpointProvider.ts";
-import * as ManagedTunnelBinding from "./ManagedTunnelBinding.ts";
 import * as ManagedTunnelLimits from "./ManagedTunnelLimits.ts";
 
 const config = RelayConfiguration.RelayConfiguration.of({
@@ -28,9 +27,8 @@ const config = RelayConfiguration.RelayConfiguration.of({
     bundleId: "dev.acnekot.nekocode.dev",
   },
   apnsDeliveryJobSigningSecret: Redacted.make("job-secret"),
-  clerkSecretKey: Redacted.make("clerk-secret"),
-  clerkPublishableKey: "pk_test_test",
-  clerkJwtAudience: "t3-code-relay",
+  fallbackTunnelEnabled: true,
+  defaultManagedTunnelLimit: 3,
   cloudMintPrivateKey: Redacted.make("cloud-private-key"),
   cloudMintPublicKey: "cloud-public-key",
   managedEndpointBaseDomain: "t3code.test",
@@ -776,22 +774,18 @@ describe("ManagedEndpointProvider", () => {
 
   it.effect("keeps a pause recorded while a shared pause read was in flight", () => {
     let listCalls = 0;
-    const tunnelClient = {
-      list: () =>
+    const api = {
+      listTunnels: () =>
         Effect.suspend(() => {
           listCalls += 1;
           return Effect.fail({ _tag: "TooManyRequests", message: "Rate limited" });
         }),
-    } as unknown as ManagedTunnelBinding.ManagedTunnelClient;
+    } as unknown as CloudflareApi.CloudflareApi;
 
     return Effect.gen(function* () {
       const readStarted = yield* Deferred.make<void>();
       const releaseRead = yield* Deferred.make<void>();
-      const layer = ManagedEndpointProvider.layerCloudflareBindings(
-        tunnelClient,
-        {} as Cloudflare.DNS.ReadWriteDnsClient,
-        {} as Alchemy.BaseRuntimeContext,
-      ).pipe(
+      const layer = ManagedEndpointProvider.layerCloudflareApi(api).pipe(
         Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
         Layer.provide(RelayConfiguration.layer(config)),
         Layer.provide(
@@ -827,43 +821,31 @@ describe("ManagedEndpointProvider", () => {
     });
   });
 
-  it.effect("reads a tunnel without remote configuration as having no ingress", () => {
-    const tunnelClient = {
-      getConfiguration: () =>
-        Effect.fail(
-          new ZeroTrust.TunnelConfigurationNotFound({
-            code: 1055,
-            message: "Tunnel configuration not found",
-          }),
+  it.effect("reads a tunnel without remote configuration as having no ingress", () =>
+    Effect.gen(function* () {
+      const api = yield* CloudflareApi.make({
+        apiToken: Redacted.make("token"),
+        accountId: "account",
+        zoneId: "zone",
+      }).pipe(
+        Effect.provideService(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(
+                  '{"success":false,"errors":[{"code":1055,"message":"Tunnel configuration not found"}]}',
+                  { status: 404, headers: { "content-type": "application/json" } },
+                ),
+              ),
+            ),
+          ),
         ),
-    } as unknown as ManagedTunnelBinding.ManagedTunnelClient;
-    const layer = ManagedEndpointProvider.layerCloudflareBindings(
-      tunnelClient,
-      {} as Cloudflare.DNS.ReadWriteDnsClient,
-      {} as Alchemy.BaseRuntimeContext,
-    ).pipe(
-      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-      Layer.provide(RelayConfiguration.layer(config)),
-      Layer.provide(
-        Layer.succeed(ManagedEndpointAllocations.ManagedEndpointAllocations, makeAllocations()),
-      ),
-      Layer.provide(Layer.succeed(ManagedTunnelLimits.ManagedTunnelLimits, makeTunnelLimits())),
-      Layer.provide(
-        Layer.succeed(
-          CloudflareApiPause.CloudflareApiPause,
-          CloudflareApiPause.CloudflareApiPause.of({
-            pausedUntilMillis: Effect.succeed(0),
-            pauseUntil: () => Effect.void,
-          }),
-        ),
-      ),
-    );
-
-    return Effect.gen(function* () {
-      const tunnels = yield* ManagedEndpointProvider.ManagedEndpointTunnelClient;
-      expect(yield* tunnels.getConfiguration("tunnel-id")).toEqual({ ingress: [] });
-    }).pipe(Effect.provide(layer));
-  });
+      );
+      expect(yield* api.getTunnelConfiguration("tunnel-id")).toEqual({ ingress: [] });
+    }),
+  );
 
   it.effect("does not hide non-not-found checkpoint update failures", () => {
     const dnsCalls: DnsCall[] = [];

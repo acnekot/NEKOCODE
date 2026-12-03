@@ -1,0 +1,10 @@
+**/node_modules
+**/.git
+.repos
+**/dist
+**/.turbo
+**/.expo
+apps/mobile/android
+apps/mobile/ios
+**/*.log
+.t3

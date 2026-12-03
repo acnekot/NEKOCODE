@@ -1,177 +1,79 @@
-# Neko Connect Relay
+# Neko Connect 中继
 
-> [!NOTE]
-> Sign in to Neko Connect from the app under Settings > Sharing & access.
+中继是 Neko Connect 的自托管控制面：账号登录、把你的电脑（环境）绑定到账号、给手机和网页签发连接凭证、为每台电脑开 Cloudflare 隧道，以及转发 Android 推送。
 
-The relay is the hosted control plane for Neko Connect. It helps clients discover and connect to
-remote environments, manages the cloud-side records needed for those connections, and delivers
-optional mobile notifications and Live Activities.
+日常的 API 和 WebSocket 流量不经过中继：客户端拿到凭证后直接连到电脑的隧道地址。
 
-The relay is intentionally not in the hot path for normal nekocode traffic. After a client connects,
-regular API and WebSocket traffic goes directly between that client and the selected environment.
-See the [Neko Connect architecture note](../../docs/internals/06_t3-connect.md) for the larger system
-design.
+## 部署（Docker）
 
-## Responsibilities
+需要一台有公网 IP 的服务器和一个域名。
 
-The relay currently owns:
+1. 把 `RELAY_DOMAIN`（例如 `relay.example.com`）的 A/AAAA 记录指到服务器。
+2. 复制配置并填写：
 
-- Linking nekocode environments to a cloud account.
-- Provisioning and tracking managed environment endpoints.
-- Issuing short-lived credentials used to connect clients to linked environments.
-- Listing linked environments and registered mobile devices for an account.
-- Registering mobile notification preferences and APNs or FCM tokens.
-- Receiving published agent activity and delivering notifications or Live Activity updates.
-- Persisting relay state and exposing relay-specific traces for diagnostics.
+   ```bash
+   cd infra/relay
+   cp .env.example .env
+   ```
 
-The environment server and relay have separate credentials and trust boundaries. Read
-[Environment Authentication Profile](../../docs/internals/04_environment-auth.md) before changing token,
-credential, or authorization behavior.
+3. 启动（Caddy 会自动申请 HTTPS 证书）：
 
-## Code Map
+   ```bash
+   docker compose up -d --build
+   ```
 
-- [`alchemy.run.ts`](./alchemy.run.ts) defines the deployed Alchemy stack.
-- [`src/worker.ts`](./src/worker.ts) wires Cloudflare bindings, runtime layers, queues, and HTTP APIs.
-- [`src/http/Api.ts`](./src/http/Api.ts) contains the relay HTTP handlers and authentication
-  boundaries.
-- [`src/environments`](./src/environments) contains environment linking, credentials, endpoint
-  provisioning, and connection flows.
-- [`src/agentActivity`](./src/agentActivity) contains mobile device registration, activity state,
-  APNs and FCM delivery, and queue processing.
-- [`src/auth`](./src/auth) contains relay token and DPoP proof handling.
-- [`src/persistence/schema.ts`](./src/persistence/schema.ts) defines persisted relay state. Keep
-  schema and migration changes together.
+4. 打开 nekocode → 设置 → Neko Connect，填入 `https://relay.example.com`，注册的**第一个账号自动成为管理员**。
 
-Shared request and response schemas live in
-[`packages/contracts/src/relay.ts`](../../packages/contracts/src/relay.ts). Shared client-side relay
-calls live in
-[`packages/client-runtime/src/relay/managedRelay.ts`](../../packages/client-runtime/src/relay/managedRelay.ts).
+### 账号与注册
 
-## Working Locally
+- 注册模式默认是 `invite`：管理员生成邀请码，新用户凭邀请码注册。可改成 `open`（任何人可注册）或 `closed`（关闭注册）。
+- 管理员可以禁用、删除用户，重置密码，调整角色。系统不允许移除最后一个管理员。
+- 禁用或删除用户会立刻吊销其所有登录会话；删除用户还会撤销其电脑的绑定。
 
-Install dependencies from the repository root, then run relay-focused checks from this directory:
+### 隧道
 
-```sh
-vp install
-cd infra/relay
-vp test run
-vp run typecheck
+电脑需要一个公网可达的地址，手机才能连上。
+
+- **Cloudflare 命名隧道（首选）**：填写 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_ZONE_ID`、`RELAY_TUNNEL_DOMAIN`。中继会在**你自己的** Cloudflare 账号里为每台电脑创建隧道和 DNS 记录，电脑上的 nekocode 用 `cloudflared` 接入。
+  - API Token 权限：`Account › Cloudflare Tunnel › Edit`，以及隧道域名所在 Zone 的 `Zone › DNS › Edit`。
+  - `RELAY_DEFAULT_TUNNEL_LIMIT` 是每个账号的隧道上限，管理员可以单独调整。
+- **中继 WebSocket 隧道（备用）**：只在 Cloudflare 隧道不可用时启用，流量经过中继服务器转发。由 `RELAY_FALLBACK_TUNNEL` 控制。
+
+### 数据
+
+- Postgres 存账号、绑定关系和隧道记录（`postgres` 卷），启动时自动迁移。
+- 中继的签名密钥在首次启动时生成，保存在 `relay-data` 卷的 `/data/signing-key.pem`。丢失后所有已签发的凭证都会失效，需要重新登录和绑定，请一并备份。
+
+## 环境变量
+
+| 变量                         | 说明                                               |
+| ---------------------------- | -------------------------------------------------- |
+| `RELAY_PUBLIC_URL`           | 中继对外地址，例如 `https://relay.example.com`     |
+| `DATABASE_URL`               | Postgres 连接串                                    |
+| `PORT` / `HOST`              | 监听地址，默认 `0.0.0.0:8080`                      |
+| `RELAY_DATA_DIR`             | 签名密钥目录，默认 `/data`                         |
+| `CLOUDFLARE_*`               | 见上文「隧道」                                     |
+| `RELAY_TUNNEL_DOMAIN`        | 隧道主机名的上级域名                               |
+| `RELAY_TUNNEL_NAMESPACE`     | 隧道名前缀，同一 Cloudflare 账号跑多个中继时区分用 |
+| `RELAY_FALLBACK_TUNNEL`      | 是否启用中继备用隧道，默认 `true`                  |
+| `RELAY_DEFAULT_TUNNEL_LIMIT` | 每个账号默认隧道数，默认 `3`                       |
+| `RELAY_TUNNEL_CLEANUP_MODE`  | 闲置隧道清理：`off`（默认）/`dry-run`/`enabled`    |
+| `FCM_SERVICE_ACCOUNT`        | Firebase 服务账号 JSON，用于 Android 推送          |
+
+## 开发
+
+```bash
+vp run --filter t3code-relay start     # 需要 RELAY_PUBLIC_URL 和 DATABASE_URL
+vp run --filter t3code-relay db:generate  # 修改 src/persistence/schema.ts 后生成迁移
 ```
 
-To run a smaller test set while iterating:
+## 代码结构
 
-```sh
-vp test run src/environments/EnvironmentLinker.test.ts
-```
+- [`src/main.ts`](./src/main.ts)：Node 入口，读取配置、迁移数据库、组装服务并启动 HTTP。
+- [`src/accounts`](./src/accounts)：账号、会话、邀请码和管理员接口。
+- [`src/http/Api.ts`](./src/http/Api.ts)：中继 HTTP 处理器与鉴权边界。
+- [`src/environments`](./src/environments)：环境绑定、凭证、隧道分配与连接。
+- [`src/cloudflare`](./src/cloudflare)：Cloudflare 隧道与 DNS 的 REST 客户端。
+- [`src/agentActivity`](./src/agentActivity)：移动设备注册、活动状态与 FCM 推送。
 
-Before considering a change complete, run the repository-wide checks from the root:
-
-```sh
-vp check
-vp run typecheck
-```
-
-Backend changes should include tests. Prefer testing the real business logic with external
-dependencies represented at their boundary rather than mocking internal behavior.
-
-## Deployment
-
-The relay deploys with the Alchemy CLI (`vp run --filter t3code-relay deploy` is `alchemy deploy`
-in this directory):
-
-```sh
-vp run --filter t3code-relay deploy
-```
-
-The stack provisions the Cloudflare Worker and queues, managed endpoint resources, database
-connectivity, and relay tracing resources. Copy [`infra/relay/.env.example`](./.env.example) to
-`infra/relay/.env` and fill in the deployment-specific values before deploying. Alchemy loads that
-file from the relay directory. Runtime secrets include Clerk, APNs, and optional FCM credentials. Set
-`APNS_ENABLED=false` for an Android-only development deployment without Apple credentials. Production adopts
-the configured API and tunnel DNS zones as retained Cloudflare resources. Personal stages reference
-the production-owned zones.
-
-The `prod` Alchemy stage owns the retained PlanetScale database and is the shared hosted relay for
-stable and nightly clients. Every other stage references that database and provisions an isolated
-PlanetScale branch and runtime role for local development, so deploy `prod` before creating
-developer stages:
-
-```sh
-vp run --filter t3code-relay deploy -- --stage prod
-vp run --filter t3code-relay deploy -- --env-file .env.local
-```
-
-Alchemy defaults personal deployments to the `dev_$USER` stage. Relay custom domains apply the same
-DNS-safe sanitization as Alchemy physical resource names, so `prod` uses
-`relay.<RELAY_API_ZONE_NAME>` and `dev_julius` uses
-`relay-dev-julius.<RELAY_API_ZONE_NAME>`. Managed environment endpoints are provisioned below
-`RELAY_TUNNEL_ZONE_NAME`, which may be a different Cloudflare zone. Production tunnel hostnames use
-`prod-<digest>.<RELAY_TUNNEL_ZONE_NAME>`; personal stages use
-`<stage>-<digest>.<RELAY_TUNNEL_ZONE_NAME>`. `RELAY_DOMAIN` remains available as an explicit API
-domain override.
-
-The stack's `PublishClientConfig` action ([`src/clientConfig.ts`](./src/clientConfig.ts)) writes the
-deployed relay URL and tracing configuration into the repository-root `.env`, so subsequent source
-builds point at the relay that was just deployed without copying values manually. It runs only when
-one of those outputs changed, and `T3CODE_RELAY_CLIENT_CONFIG_ENV` redirects it to another file.
-
-### Deployment CI
-
-The relay is versioned separately from client releases. `.github/workflows/deploy-relay.yml` deploys
-the shared Alchemy `prod` stage on every push to `main`. Stable and nightly release builds both
-resolve their static public config from the same
-`production` GitHub environment. Labeling a same-repository PR `relay:preview` deploys a `pr-<number>`
-stage, and the cleanup workflow tears it down; see
-[`relay-preview.yml`](../../.github/workflows/relay-preview.yml). Developers can
-deploy personal non-production stages locally with any stage name other than `prod`.
-
-The repository must define these Actions variables shared by relay deployments:
-
-- `CLOUDFLARE_ACCOUNT_ID`
-- `PLANETSCALE_ORGANIZATION`
-- `AXIOM_ORG_ID`
-
-The repository must define these Actions secrets shared by relay deployments:
-
-- `CLOUDFLARE_API_TOKEN`
-- `PLANETSCALE_API_TOKEN_ID`
-- `PLANETSCALE_API_TOKEN`
-- `AXIOM_TOKEN`
-
-The `production` GitHub environment must define these Actions variables:
-
-- `RELAY_API_ZONE_NAME`
-- `RELAY_TUNNEL_ZONE_NAME`
-- `RELAY_DOMAIN` if overriding the derived production relay domain
-- `RELAY_ALERT_NOTIFIER_ID`, the Axiom notifier that relay alerts page. Without it the deployment
-  creates no monitors or health dashboard. See
-  [Relay alerts](../../docs/operations/05_relay-observability.md#alerts).
-- `RELAY_WARNING_NOTIFIER_ID`, optional, the Axiom notifier for relay warnings
-- `CLERK_PUBLISHABLE_KEY`
-- `CLERK_JWT_AUDIENCE`
-- `CLERK_JWT_TEMPLATE`
-- `APNS_ENVIRONMENT`
-- `APNS_TEAM_ID`
-- `APNS_KEY_ID`
-- `APNS_BUNDLE_ID`
-
-The `production` GitHub environment must define these Actions secrets:
-
-- `CLERK_SECRET_KEY`
-- `APNS_PRIVATE_KEY`
-- `FCM_SERVICE_ACCOUNT` when Android push is enabled
-- `T3CHAT_LINK_SECRET`, optional, shared with T3 Chat's `T3CODE_LINK_SECRET`. Without it the
-  T3 Chat account link is off. Local and preview stages can set `T3CHAT_URL` to point
-  at another T3 Chat deployment; production uses `https://t3.chat`.
-
-The account-scoped repository credentials are consumed by Alchemy while provisioning relay stages; they
-are not bound into the relay Worker. The production deployment uses an Axiom personal access token,
-so `AXIOM_ORG_ID` must accompany `AXIOM_TOKEN`. The release workflow reads the production relay's
-derived public URL and Clerk publishable key from the same environment for downstream desktop, CLI,
-and hosted web builds.
-
-See:
-
-- [Neko Connect setup](../../docs/operations/02_connect-setup.md) for Clerk keys, JWT templates, and sign-up restrictions.
-- [Relay Observability](../../docs/operations/05_relay-observability.md) for deployment tracing and diagnostics.
-- [Neko Connect architecture](../../docs/internals/06_t3-connect.md) for environment linking and trust boundaries.
+鉴权边界改动前请先读 [Environment Authentication Profile](../../docs/internals/04_environment-auth.md)。

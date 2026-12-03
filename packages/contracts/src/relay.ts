@@ -671,7 +671,7 @@ export class RelayEnvironmentPrincipal extends Context.Service<
 const RelayClientBearerAuthorization = HttpApiSecurity.http({ scheme: "bearer" }).pipe(
   HttpApiSecurity.annotate(
     OpenApi.Description,
-    "Clerk session or OAuth bearer token for the signed-in Neko Connect user.",
+    "Relay account access token for the signed-in Neko Connect user.",
   ),
 );
 
@@ -1306,26 +1306,183 @@ const RelayHooksGroup = HttpApiGroup.make("hooks")
   )
   .annotate(OpenApi.Description, "Forward webhook requests to an environment.");
 
-export const RelayMobileTelemetrySignal = Schema.Literals(["logs", "metrics", "traces"]);
-export type RelayMobileTelemetrySignal = typeof RelayMobileTelemetrySignal.Type;
+export const RelayAccountRole = Schema.Literals(["admin", "user"]);
+export type RelayAccountRole = typeof RelayAccountRole.Type;
 
-// expo-observe appends `<easProjectId>/v1/<signal>` to its endpoint URL and cannot send credentials.
-const RelayMobileTelemetryParams = Schema.Struct({
-  projectId: Schema.String.check(Schema.isGUID()),
-  signal: RelayMobileTelemetrySignal,
+export const RelayRegistrationMode = Schema.Literals(["open", "invite", "closed"]);
+export type RelayRegistrationMode = typeof RelayRegistrationMode.Type;
+
+export const RelayAccountUser = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  username: TrimmedNonEmptyString,
+  role: RelayAccountRole,
+  disabled: Schema.Boolean,
+  createdAt: TrimmedNonEmptyString,
 });
-const RelayMobileTelemetryGroup = HttpApiGroup.make("mobileTelemetry")
+export type RelayAccountUser = typeof RelayAccountUser.Type;
+
+export const RelayAccountSession = Schema.Struct({
+  accessToken: TrimmedNonEmptyString,
+  accessTokenExpiresAt: TrimmedNonEmptyString,
+  refreshToken: TrimmedNonEmptyString,
+  user: RelayAccountUser,
+});
+export type RelayAccountSession = typeof RelayAccountSession.Type;
+
+export const RelayAccountInfo = Schema.Struct({
+  registrationMode: RelayRegistrationMode,
+  /** False until the first account, which becomes the administrator, is registered. */
+  initialized: Schema.Boolean,
+  cloudflareTunnels: Schema.Boolean,
+  fallbackTunnel: Schema.Boolean,
+});
+export type RelayAccountInfo = typeof RelayAccountInfo.Type;
+
+export const RelayAccountErrorCode = Schema.Literals([
+  "invalid_credentials",
+  "invalid_username",
+  "weak_password",
+  "username_taken",
+  "registration_closed",
+  "invite_required",
+  "invite_invalid",
+  "account_disabled",
+  "refresh_invalid",
+  "forbidden",
+  "not_found",
+  "last_admin",
+]);
+export type RelayAccountErrorCode = typeof RelayAccountErrorCode.Type;
+
+export class RelayAccountError extends Schema.TaggedError<RelayAccountError>()(
+  "RelayAccountError",
+  { code: RelayAccountErrorCode },
+  { httpApiStatus: 400 },
+) {
+  override get message(): string {
+    return `Relay account request failed: ${this.code}`;
+  }
+}
+
+const RelayAccountErrors = [RelayAccountError, RelayInternalError] as const;
+const RelayAccountAdminErrors = [RelayAccountError, RelayAuthInvalidError, RelayInternalError] as const;
+
+export const RelayAccountRegisterRequest = Schema.Struct({
+  username: Schema.String,
+  password: Schema.String,
+  inviteCode: Schema.optionalKey(Schema.String),
+  label: Schema.optionalKey(Schema.String),
+});
+export const RelayAccountLoginRequest = Schema.Struct({
+  username: Schema.String,
+  password: Schema.String,
+  label: Schema.optionalKey(Schema.String),
+});
+export const RelayAccountRefreshRequest = Schema.Struct({ refreshToken: Schema.String });
+
+const RelayAccountsGroup = HttpApiGroup.make("accounts")
   .add(
-    HttpApiEndpoint.post("ingest", "/v1/mobile/observe/:projectId/v1/:signal", {
-      params: RelayMobileTelemetryParams,
+    HttpApiEndpoint.get("info", "/v1/accounts/info", {
+      success: RelayAccountInfo,
+      error: RelayInternalError,
+    }),
+    HttpApiEndpoint.post("register", "/v1/accounts/register", {
+      payload: RelayAccountRegisterRequest,
+      success: RelayAccountSession,
+      error: RelayAccountErrors,
+    }),
+    HttpApiEndpoint.post("login", "/v1/accounts/login", {
+      payload: RelayAccountLoginRequest,
+      success: RelayAccountSession,
+      error: RelayAccountErrors,
+    }),
+    HttpApiEndpoint.post("refresh", "/v1/accounts/refresh", {
+      payload: RelayAccountRefreshRequest,
+      success: RelayAccountSession,
+      error: RelayAccountErrors,
+    }),
+    HttpApiEndpoint.post("logout", "/v1/accounts/logout", {
+      payload: RelayAccountRefreshRequest,
+      success: RelayOkResponse,
+      error: RelayInternalError,
     }),
   )
-  .annotate(OpenApi.Description, "Receive mobile app telemetry from expo-observe.");
+  .annotate(OpenApi.Description, "Relay-local accounts: registration, sign-in and token refresh.");
 
-// Clerk signs with Svix headers; the handler reads raw bytes to verify the signature.
-const RelayAccountWebhooksGroup = HttpApiGroup.make("accountWebhooks")
-  .add(HttpApiEndpoint.post("clerk", "/v1/webhooks/clerk"))
-  .annotate(OpenApi.Description, "Receive Clerk account lifecycle events.");
+export const RelayAccountInvite = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  /** Only returned when the invite is created. */
+  code: Schema.optionalKey(TrimmedNonEmptyString),
+  note: Schema.NullOr(Schema.String),
+  createdAt: TrimmedNonEmptyString,
+  expiresAt: Schema.NullOr(Schema.String),
+  usedBy: Schema.NullOr(Schema.String),
+  usedAt: Schema.NullOr(Schema.String),
+});
+export type RelayAccountInvite = typeof RelayAccountInvite.Type;
+
+const RelayAccountIdParams = Schema.Struct({ userId: TrimmedNonEmptyString });
+
+const RelayAccountMeGroup = HttpApiGroup.make("accountMe")
+  .add(
+    HttpApiEndpoint.get("me", "/v1/accounts/me", {
+      success: RelayAccountUser,
+      error: RelayAccountAdminErrors,
+    }),
+    HttpApiEndpoint.post("changePassword", "/v1/accounts/me/password", {
+      payload: Schema.Struct({ currentPassword: Schema.String, newPassword: Schema.String }),
+      success: RelayOkResponse,
+      error: RelayAccountAdminErrors,
+    }),
+  )
+  .middleware(RelayClientAuth);
+
+const RelayAccountAdminGroup = HttpApiGroup.make("accountAdmin")
+  .add(
+    HttpApiEndpoint.get("listUsers", "/v1/admin/users", {
+      success: Schema.Struct({ users: Schema.Array(RelayAccountUser) }),
+      error: RelayAccountAdminErrors,
+    }),
+    HttpApiEndpoint.post("updateUser", "/v1/admin/users/:userId", {
+      params: RelayAccountIdParams,
+      payload: Schema.Struct({
+        role: Schema.optionalKey(RelayAccountRole),
+        disabled: Schema.optionalKey(Schema.Boolean),
+        password: Schema.optionalKey(Schema.String),
+      }),
+      success: RelayAccountUser,
+      error: RelayAccountAdminErrors,
+    }),
+    HttpApiEndpoint.delete("deleteUser", "/v1/admin/users/:userId", {
+      params: RelayAccountIdParams,
+      success: RelayOkResponse,
+      error: RelayAccountAdminErrors,
+    }),
+    HttpApiEndpoint.get("listInvites", "/v1/admin/invites", {
+      success: Schema.Struct({ invites: Schema.Array(RelayAccountInvite) }),
+      error: RelayAccountAdminErrors,
+    }),
+    HttpApiEndpoint.post("createInvite", "/v1/admin/invites", {
+      payload: Schema.Struct({
+        note: Schema.optionalKey(Schema.String),
+        expiresInHours: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+      }),
+      success: RelayAccountInvite,
+      error: RelayAccountAdminErrors,
+    }),
+    HttpApiEndpoint.delete("deleteInvite", "/v1/admin/invites/:inviteId", {
+      params: Schema.Struct({ inviteId: TrimmedNonEmptyString }),
+      success: RelayOkResponse,
+      error: RelayAccountAdminErrors,
+    }),
+    HttpApiEndpoint.post("setRegistrationMode", "/v1/admin/registration", {
+      payload: Schema.Struct({ mode: RelayRegistrationMode }),
+      success: RelayAccountInfo,
+      error: RelayAccountAdminErrors,
+    }),
+  )
+  .annotate(OpenApi.Description, "Administrator management of relay accounts and invites.")
+  .middleware(RelayClientAuth);
 
 export const RelayApi = HttpApi.make("RelayApi")
   .add(
@@ -1337,13 +1494,14 @@ export const RelayApi = HttpApi.make("RelayApi")
     RelayDpopClientGroup,
     RelayServerGroup,
     RelayHooksGroup,
-    RelayMobileTelemetryGroup,
-    RelayAccountWebhooksGroup,
+    RelayAccountsGroup,
+    RelayAccountMeGroup,
+    RelayAccountAdminGroup,
   )
   .annotate(OpenApi.Title, "nekocode Relay API")
   .annotate(OpenApi.Version, "1.0.0")
   .annotate(
     OpenApi.Description,
-    "Control-plane API for linking T3 environments, connecting authorized clients, and publishing agent activity.",
+    "Control-plane API for relay accounts, linking environments, connecting authorized clients, and publishing agent activity.",
   );
 export type RelayApi = typeof RelayApi;

@@ -223,3 +223,59 @@ export const relayAccountDeletions = pgTable(
       .where(sql`${table.completedAt} is null`),
   ],
 );
+
+// Relay-local accounts replace the hosted identity provider. Ids are the `sub` of every relay
+// token and the `user_id` of every per-user row above.
+export const relayAccounts = pgTable(
+  "relay_accounts",
+  {
+    id: varchar("id", { length: 255 }).primaryKey(),
+    // Stored lowercased; usernames compare case-insensitively.
+    username: varchar("username", { length: 64 }).notNull(),
+    passwordHash: text("password_hash").notNull(),
+    role: varchar("role", { length: 16 }).notNull().$type<"admin" | "user">(),
+    disabledAt: varchar("disabled_at", { length: 64 }),
+    createdAt: varchar("created_at", { length: 64 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 64 }).notNull(),
+  },
+  (table) => [uniqueIndex("idx_relay_accounts_username").on(table.username)],
+);
+
+// One row per signed-in device. Only the SHA-256 of the refresh token is kept.
+export const relayAccountSessions = pgTable(
+  "relay_account_sessions",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    userId: varchar("user_id", { length: 255 }).notNull(),
+    refreshTokenHash: varchar("refresh_token_hash", { length: 128 }).notNull(),
+    label: text("label"),
+    createdAt: varchar("created_at", { length: 64 }).notNull(),
+    lastUsedAt: varchar("last_used_at", { length: 64 }).notNull(),
+    expiresAt: varchar("expires_at", { length: 64 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("idx_relay_account_sessions_refresh").on(table.refreshTokenHash),
+    index("idx_relay_account_sessions_user").on(table.userId),
+  ],
+);
+
+export const relayAccountInvites = pgTable(
+  "relay_account_invites",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    codeHash: varchar("code_hash", { length: 128 }).notNull(),
+    note: text("note"),
+    createdBy: varchar("created_by", { length: 255 }).notNull(),
+    createdAt: varchar("created_at", { length: 64 }).notNull(),
+    expiresAt: varchar("expires_at", { length: 64 }),
+    usedBy: varchar("used_by", { length: 255 }),
+    usedAt: varchar("used_at", { length: 64 }),
+  },
+  (table) => [uniqueIndex("idx_relay_account_invites_code").on(table.codeHash)],
+);
+
+export const relaySettings = pgTable("relay_settings", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: varchar("updated_at", { length: 64 }).notNull(),
+});
