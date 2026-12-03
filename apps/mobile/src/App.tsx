@@ -143,7 +143,7 @@ const appLinking = {
     Linking.createURL("/"),
     "nekocode://",
     "nekocode-dev://",
-    "t3code-preview://",
+    "nekocode-preview://",
     DEFAULT_HOSTED_APP_URL,
   ],
   config: { initialRouteName: "Home" },

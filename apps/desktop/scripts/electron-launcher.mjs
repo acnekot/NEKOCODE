@@ -17,7 +17,7 @@ const APP_DISPLAY_NAME = isDevelopment ? "nekocode (Dev)" : "nekocode (Beta)";
 const APP_BUNDLE_ID = isDevelopment
   ? `dev.acnekot.nekocode.dev.${devBundleIdSuffix || "local"}`
   : "dev.acnekot.nekocode";
-const APP_PROTOCOL_SCHEMES = isDevelopment ? ["t3code-dev"] : ["t3code"];
+const APP_PROTOCOL_SCHEMES = isDevelopment ? ["nekocode-dev"] : ["nekocode"];
 const LAUNCHER_VERSION = 20;
 const developmentMacIconPngPath = NodePath.join(
   repoRoot,

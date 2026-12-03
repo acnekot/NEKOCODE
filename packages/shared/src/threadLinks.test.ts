@@ -599,7 +599,7 @@ describe("hosted thread links", () => {
     );
     expect(parseThreadLinkHref(link)).toEqual({ ...thread, hosted: true });
     expect(hostedThreadLink(thread, "https://preview.nekocode.invalid/")).toMatch(
-      /^https:\/\/preview\.t3\.codes\/threads\//,
+      /^https:\/\/preview\.nekocode\.invalid\/threads\//,
     );
 
     const literal = ref("local", "task%3A1");

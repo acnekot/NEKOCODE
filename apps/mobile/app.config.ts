@@ -81,7 +81,7 @@ const RELEASE_ASSETS = {
 const VARIANT_CONFIG = {
   development: {
     appName: "nekocode Dev",
-    scheme: "t3code-dev",
+    scheme: "nekocode-dev",
     iosBundleIdentifier: "dev.acnekot.nekocode.dev",
     androidPackage: "dev.acnekot.nekocode.dev",
     relyingParty: "clerk.nekocode.invalid",
@@ -89,7 +89,7 @@ const VARIANT_CONFIG = {
   },
   preview: {
     appName: "nekocode Preview",
-    scheme: "t3code-preview",
+    scheme: "nekocode-preview",
     iosBundleIdentifier: "dev.acnekot.nekocode.preview",
     androidPackage: "dev.acnekot.nekocode.preview",
     relyingParty: "clerk.nekocode.invalid",
@@ -97,7 +97,7 @@ const VARIANT_CONFIG = {
   },
   production: {
     appName: "nekocode",
-    scheme: "t3code",
+    scheme: "nekocode",
     iosBundleIdentifier: "dev.acnekot.nekocode",
     androidPackage: "dev.acnekot.nekocode",
     relyingParty: "clerk.nekocode.invalid",
