@@ -1,13 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { connectCliAuthRoutesEnabled } from "../cloud/connectCliAuth";
-import { ConnectCliAuthorizeSurface } from "../components/cloud/ConnectCliAuthSurface";
-
+// `t3 connect` used to finish sign-in here; it now signs in to the relay directly.
 export const Route = createFileRoute("/connect")({
   beforeLoad: () => {
-    if (!connectCliAuthRoutesEnabled()) {
-      throw redirect({ to: "/", replace: true });
-    }
+    throw redirect({ to: "/", replace: true });
   },
-  component: ConnectCliAuthorizeSurface,
 });

@@ -27,7 +27,7 @@ import { ManagedRelay, relayRequestFailureDetail } from "@t3tools/client-runtime
 import { executeConnectedEnvironmentHttpRequest } from "@t3tools/client-runtime/state/environmentHttpAuth";
 
 import { m } from "../i18n/messages";
-import { resolveCloudPublicConfig } from "./publicConfig";
+import { relayAccountStore } from "./relayAccount";
 import {
   finishRelayClientInstall,
   reportRelayClientInstallProgress,
@@ -35,7 +35,7 @@ import {
 } from "./relayClientInstallDialog";
 
 function relayUrl(): string | null {
-  return resolveCloudPublicConfig().relayUrl;
+  return relayAccountStore.getRelayUrl();
 }
 
 export class CloudEnvironmentLinkError extends Schema.TaggedError<CloudEnvironmentLinkError>()(

@@ -497,6 +497,8 @@ const make = Effect.gen(function* () {
       .set({ passwordHash: yield* hashPassword(input.newPassword), updatedAt: yield* nowIso })
       .where(eq(relayAccounts.id, user.id))
       .pipe(persist("update-password"));
+    // Every session ends, the caller's included; clients sign in again with the new password.
+    yield* revokeSessions(user.id);
   });
 
   const requireAdmin: Accounts["Service"]["requireAdmin"] = Effect.fn("Accounts.requireAdmin")(

@@ -1,4 +1,4 @@
-import { useAuth } from "@clerk/react";
+import { useRelayAuth } from "../../cloud/relayAccount";
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import {
@@ -39,7 +39,7 @@ import {
 import {
   type T3ConnectAccountPageUrl,
   useT3ConnectAccountPage,
-} from "../clerk/T3ConnectAccountPages";
+} from "../account/T3ConnectAccountPages";
 import { CloudEnvironmentConnectRows } from "./CloudEnvironmentConnectList";
 import { TunnelLimitAlert } from "./TunnelUsage";
 import { Button } from "../ui/button";
@@ -70,7 +70,7 @@ function canPublishOnEnvironment(id: EnvironmentId | null): boolean {
 
 function ConfiguredConnectOnboardingDialog() {
   // Pending Clerk sessions must not look signed out or activation would look like a new sign-in.
-  const { isLoaded, isSignedIn, userId } = useAuth({ treatPendingAsSignedOut: false });
+  const { isLoaded, isSignedIn, userId } = useRelayAuth();
   const gt = useGT();
   const m = useMessages();
   const [optOutState, setOptOutState] = useLocalStorage(
@@ -328,7 +328,6 @@ function ConfiguredConnectOnboardingDialog() {
         </WizardFooter>
       </WizardPopup>
       {/* Base UI renders Root children while closed, so this keeps the account page mounted. */}
-      {accountPage.portals}
     </Dialog>
   );
 }
@@ -409,7 +408,7 @@ function OnboardingTunnelLimitAlert({
   return (
     <TunnelLimitAlert
       upgrade={upgrade}
-      onLinkT3Chat={onOpenAccountPage ? () => onOpenAccountPage("t3-chat") : null}
+      onLinkT3Chat={onOpenAccountPage ? () => onOpenAccountPage("t3-connect") : null}
       onManageTunnels={onOpenAccountPage ? () => onOpenAccountPage("t3-connect") : null}
     />
   );

@@ -1,8 +1,8 @@
-import { useClerk } from "@clerk/react";
 import {
   createCloudAccountService,
   ManagedRelay,
   setManagedRelaySession,
+  type RelayAccountStore,
 } from "@t3tools/client-runtime/relay";
 import {
   reportAtomCommandResult,
@@ -11,12 +11,11 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
-import { useEffect, type ReactNode } from "react";
 
 import { environmentCatalog } from "../connection/catalog";
 import { runtime } from "../lib/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { resolveRelayClerkTokenOptions } from "./publicConfig";
+import { relayAccountStore } from "./relayAccount";
 
 export function deactivateManagedRelayAuthentication(): void {
   setManagedRelaySession(appAtomRegistry, null);
@@ -24,19 +23,12 @@ export function deactivateManagedRelayAuthentication(): void {
 
 export function activateManagedRelayAuthentication(
   accountId: string,
-  readClerkToken: () => Promise<string | null>,
+  readAccessToken: () => Promise<string | null>,
 ): void {
   setManagedRelaySession(appAtomRegistry, {
     accountId,
-    readClerkToken,
+    readClerkToken: readAccessToken,
   });
-}
-
-type ClerkInstance = ReturnType<typeof useClerk>;
-
-function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
-  return async () =>
-    clerk.session ? await clerk.session.getToken(resolveRelayClerkTokenOptions()) : null;
 }
 
 // A failed route removal fails the switch, so the next account never activates over the old routes.
@@ -56,19 +48,15 @@ async function cleanUpManagedRelayAccount(): Promise<void> {
   if (removal._tag !== "Success") throw squashAtomCommandFailure(removal);
 }
 
-const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
+const managedRelayAccountService = createCloudAccountService<RelayAccountStore>({
   deactivate: deactivateManagedRelayAuthentication,
   detach: deactivateManagedRelayAuthentication,
   cleanUp: cleanUpManagedRelayAccount,
   activate: ({ source, accountId }) =>
-    activateManagedRelayAuthentication(accountId, clerkTokenReader(source)),
+    activateManagedRelayAuthentication(accountId, source.getAccessToken),
 });
 
-export function ManagedRelayAuthProvider({ children }: { readonly children: ReactNode }) {
-  // ClerkProvider creates the Clerk instance and owns its lifetime, so the
-  // account service observes it for as long as this provider is mounted.
-  const clerk = useClerk();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches the Clerk instance to the managed relay account service for the provider's lifetime
-  useEffect(() => managedRelayAccountService.attach(clerk), [clerk]);
-  return children;
+/** Follows the relay account for the life of the page. */
+export function startManagedRelayAuthentication(): () => void {
+  return managedRelayAccountService.attach(relayAccountStore);
 }

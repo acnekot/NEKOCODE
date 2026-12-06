@@ -98,7 +98,6 @@ export function RemoveT3ConnectEnvironmentDialog({
           </AlertDialogFooter>
         </AlertDialogPopup>
       </AlertDialog>
-      {accountPage.portals}
     </>
   );
 }

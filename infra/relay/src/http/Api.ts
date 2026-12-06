@@ -988,11 +988,11 @@ export const layerClientApi = HttpApiBuilder.group(
           const maxTunnelsOverride = yield* tunnelLimits
             .getOverride({ userId })
             .pipe(Effect.catch(() => relayInternalErrorResponse("internal_error")));
-          // nekocode has no T3 Chat; the endpoint stays so clients can read the tunnel cap.
+          // nekocode has no T3 Chat; the endpoint stays so clients can read the account's tunnel cap.
           return {
             available: false,
             link: null,
-            ...(maxTunnelsOverride === null ? {} : { maxTunnelsOverride }),
+            maxTunnelsOverride: maxTunnelsOverride ?? config.defaultManagedTunnelLimit,
           };
         }, mapRelayCommonApiErrors("not_authorized")),
       )

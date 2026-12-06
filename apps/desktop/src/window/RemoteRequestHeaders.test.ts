@@ -8,14 +8,12 @@ import {
 const packagedPolicy: MainWindowRequestHeaderPolicy = {
   desktopOrigin: "nekocode://app",
   mainWebContentsId: 42,
-  clerkFrontendApiHostname: "clerk.nekocode.invalid",
   isDevelopment: false,
 };
 
 const devPolicy: MainWindowRequestHeaderPolicy = {
   desktopOrigin: "nekocode-dev://app",
   mainWebContentsId: 42,
-  clerkFrontendApiHostname: "clerk.nekocode.invalid",
   devServerOrigin: "http://devbox.internal:5733",
   isDevelopment: true,
 };
@@ -63,24 +61,6 @@ describe("RemoteRequestHeaders", () => {
     assert.deepEqual(headers, {
       Upgrade: "websocket",
     });
-  });
-
-  it("preserves headers for Clerk frontend API requests", () => {
-    for (const url of [
-      "https://clerk.nekocode.invalid/v1/client",
-      "https://CLERK.T3.CODES./v1/client",
-    ]) {
-      const headers = stripDesktopOriginHeaders(packagedPolicy, {
-        url,
-        webContentsId: 42,
-        frame: { parent: null },
-        requestHeaders: {
-          Origin: "nekocode://app",
-          "Sec-Fetch-Site": "cross-site",
-        },
-      });
-      assert.isUndefined(headers);
-    }
   });
 
   it("preserves headers for dev loopback and exact devServerOrigin, while stripping other ports and remote hosts", () => {

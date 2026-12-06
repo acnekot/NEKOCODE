@@ -1131,7 +1131,7 @@ export interface ManagedRelayDynamicLayerOptions extends Omit<
  * A client whose relay follows the signed-in account. It rebuilds the underlying
  * client, and with it the DPoP token cache, whenever the relay URL changes.
  */
-export const makeDynamic = Effect.fn("ManagedRelayClient.makeDynamic")(function* (
+const makeDynamic = Effect.fn("ManagedRelayClient.makeDynamic")(function* (
   options: ManagedRelayDynamicLayerOptions,
 ) {
   const context = yield* Effect.context<ManagedRelayDpopSigner | HttpClient.HttpClient>();

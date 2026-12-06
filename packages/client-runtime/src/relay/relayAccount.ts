@@ -353,7 +353,18 @@ export function createRelayAccountStore(options: {
       }
     },
     changePassword: async (input) => {
+      const current = stored;
       await authorized("POST", "/v1/accounts/me/password", input);
+      // The relay ended every session, so trade the new password for a fresh one here.
+      if (current?.session) {
+        const session = await relayRequest<RelayAccountSession>(
+          current.relayUrl,
+          "POST",
+          "/v1/accounts/login",
+          { body: { username: current.session.user.username, password: input.newPassword } },
+        );
+        await signInWith(current.relayUrl, session);
+      }
     },
     admin: {
       listUsers: async () =>

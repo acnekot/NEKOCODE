@@ -1,3 +1,5 @@
+import { RelayAccountDialog } from "../components/account/RelayAccountDialog";
+import { RelaySignInDialog } from "../components/account/RelaySignInDialog";
 import { type ServerLifecycleWelcomePayload } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
@@ -171,13 +173,25 @@ function RootRouteBranch() {
 
   if (pathname === GUEST_PAGE_PATH) return <Outlet />;
 
+  const relayAccountDialogs = (
+    <>
+      <RelaySignInDialog />
+      <RelayAccountDialog />
+    </>
+  );
+
   if (
     pathname === "/pair" ||
     pathname === "/connect" ||
     pathname === "/connect-agent" ||
     pathname === "/approve-agent"
   ) {
-    return <Outlet />;
+    return (
+      <>
+        <Outlet />
+        {relayAccountDialogs}
+      </>
+    );
   }
 
   // Handle links before onboarding redirects lose them.
@@ -187,7 +201,12 @@ function RootRouteBranch() {
 
   const isWelcome = pathname === "/welcome";
   if (authGateState.status !== "authenticated" && authGateState.status !== "hosted-static") {
-    return <Outlet />;
+    return (
+      <>
+        <Outlet />
+        {relayAccountDialogs}
+      </>
+    );
   }
 
   // Settings can reopen /welcome mid-session, so it mounts everything the app does except the
@@ -250,6 +269,7 @@ function RootRouteBranch() {
       )}
       {/* Above both shells and the router, so drafts survive navigation, including to /welcome. */}
       <ThemeEditorHost />
+      {relayAccountDialogs}
     </>
   );
 }
