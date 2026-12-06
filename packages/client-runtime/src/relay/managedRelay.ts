@@ -43,6 +43,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SynchronizedRef from "effect/SynchronizedRef";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpMethod from "effect/http/HttpMethod";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
@@ -1117,3 +1118,74 @@ export const make = Effect.fn("ManagedRelayClient.make")(function* (
 
 export const layer = (options: ManagedRelayClientLayerOptions) =>
   Layer.effect(ManagedRelayClient, make(options));
+
+export interface ManagedRelayDynamicLayerOptions extends Omit<
+  ManagedRelayClientLayerOptions,
+  "relayUrl"
+> {
+  /** The relay the signed-in account belongs to; read on every call because users pick it at runtime. */
+  readonly readRelayUrl: () => string | null;
+}
+
+/**
+ * A client whose relay follows the signed-in account. It rebuilds the underlying
+ * client, and with it the DPoP token cache, whenever the relay URL changes.
+ */
+export const makeDynamic = Effect.fn("ManagedRelayClient.makeDynamic")(function* (
+  options: ManagedRelayDynamicLayerOptions,
+) {
+  const context = yield* Effect.context<ManagedRelayDpopSigner | HttpClient.HttpClient>();
+  const current = yield* SynchronizedRef.make<{
+    readonly relayUrl: string;
+    readonly client: ManagedRelayClient["Service"];
+  } | null>(null);
+  const resolve = SynchronizedRef.modifyEffect(current, (entry) => {
+    const relayUrl = options.readRelayUrl() ?? "";
+    if (entry !== null && entry.relayUrl === relayUrl) {
+      return Effect.succeed([entry.client, entry] as const);
+    }
+    return make({ ...options, relayUrl }).pipe(
+      Effect.provideContext(context),
+      Effect.map((client) => [client, { relayUrl, client }] as const),
+    );
+  });
+  const delegate =
+    <I, A>(
+      pick: (
+        client: ManagedRelayClient["Service"],
+      ) => (input: I) => Effect.Effect<A, ManagedRelayClientError>,
+    ) =>
+    (input: I) =>
+      resolve.pipe(Effect.flatMap((client) => pick(client)(input)));
+  return ManagedRelayClient.of({
+    get relayUrl() {
+      return options.readRelayUrl() ?? "";
+    },
+    listEnvironments: delegate((client) => client.listEnvironments),
+    listDevices: delegate((client) => client.listDevices),
+    createEnvironmentLinkChallenge: delegate((client) => client.createEnvironmentLinkChallenge),
+    linkEnvironment: delegate((client) => client.linkEnvironment),
+    unlinkEnvironment: delegate((client) => client.unlinkEnvironment),
+    getT3ChatLink: delegate((client) => client.getT3ChatLink),
+    createT3ChatLinkRequest: delegate((client) => client.createT3ChatLinkRequest),
+    unlinkT3Chat: delegate((client) => client.unlinkT3Chat),
+    getEnvironmentStatus: delegate((client) => client.getEnvironmentStatus),
+    connectEnvironment: delegate((client) => client.connectEnvironment),
+    registerDevice: delegate((client) => client.registerDevice),
+    unregisterDevice: delegate((client) => client.unregisterDevice),
+    registerLiveActivity: delegate((client) => client.registerLiveActivity),
+    getAgentActivitySnapshot: delegate((client) => client.getAgentActivitySnapshot),
+    resetTokenCache: SynchronizedRef.get(current).pipe(
+      Effect.flatMap((entry) =>
+        entry === null
+          ? options.accessTokenStore
+            ? options.accessTokenStore.clear
+            : Effect.void
+          : entry.client.resetTokenCache,
+      ),
+    ),
+  });
+});
+
+export const layerDynamic = (options: ManagedRelayDynamicLayerOptions) =>
+  Layer.effect(ManagedRelayClient, makeDynamic(options));

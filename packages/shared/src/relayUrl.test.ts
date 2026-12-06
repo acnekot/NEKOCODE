@@ -12,6 +12,12 @@ describe("normalizeSecureRelayUrl", () => {
     );
   });
 
+  it("accepts plain HTTP only on loopback", () => {
+    expect(normalizeSecureRelayUrl("http://127.0.0.1:8080/")).toBe("http://127.0.0.1:8080");
+    expect(normalizeSecureRelayUrl("http://localhost:8080")).toBe("http://localhost:8080");
+    expect(normalizeSecureRelayUrl("http://192.168.1.2:8080")).toBeNull();
+  });
+
   it.each([
     "http://relay.example.test",
     "https://user:password@relay.example.test",
