@@ -98,6 +98,15 @@ vi.mock("expo-constants", () => ({
   },
 }));
 
+vi.mock("../cloud/relayAccount", async () => {
+  const Constants = (await import("expo-constants")).default;
+  const relayUrl = () => {
+    const extra = Constants.expoConfig?.extra as { relay?: { url?: string } } | undefined;
+    return extra?.relay?.url ?? null;
+  };
+  return { relayAccountStore: { getRelayUrl: relayUrl } };
+});
+
 vi.mock("expo-widgets", () => ({
   addPushToStartTokenListener: vi.fn(() => ({ remove: vi.fn() })),
 }));
@@ -271,7 +280,7 @@ const layerPersistenceTest = Layer.merge(
   ),
 );
 
-const layerRelayTest = ManagedRelayLayer.layer("https://relay.example.test").pipe(
+const layerRelayTest = ManagedRelayLayer.layer.pipe(
   Layer.provide(Layer.mergeAll(FetchHttpClient.layer, Dpop.layer)),
   Layer.merge(layerPersistenceTest),
 );
@@ -782,7 +791,7 @@ describe("makeRelayDeviceRegistrationRequest", () => {
       }).pipe(
         Effect.provideService(FetchHttpClient.Fetch, globalThis.fetch),
         Effect.provide(
-          ManagedRelayLayer.layer("https://permission-relay.example.test").pipe(
+          ManagedRelayLayer.layer.pipe(
             Layer.provide(Layer.mergeAll(FetchHttpClient.layer, Dpop.layer)),
             Layer.merge(layerPersistenceTest),
           ),

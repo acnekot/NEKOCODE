@@ -25,10 +25,10 @@ import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";
 import * as MobileStorage from "../../persistence/mobile-storage";
-import { resolveCloudPublicConfig } from "./publicConfig";
+import { relayAccountStore } from "./relayAccount";
 
 function readRelayUrl(): string | null {
-  return resolveCloudPublicConfig().relay.url;
+  return relayAccountStore.getRelayUrl();
 }
 
 export class CloudEnvironmentLinkError extends Schema.TaggedError<CloudEnvironmentLinkError>()(

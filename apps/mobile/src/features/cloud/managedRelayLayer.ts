@@ -4,15 +4,15 @@ import * as Layer from "effect/Layer";
 
 import { loadOrCreateProofKey } from "./dpop";
 import { managedRelayAccessTokenStore } from "./managedRelayTokenStore";
+import { relayAccountStore } from "./relayAccount";
 
 const layerRelayDpopSigner = DpopProof.layerSigner({
   keyStore: "expo-secure-store",
   loadOrCreateKey: loadOrCreateProofKey(),
 });
 
-export const layer = (relayUrl: string) =>
-  ManagedRelay.layer({
-    relayUrl,
-    clientId: RelayMobileClientId,
-    accessTokenStore: managedRelayAccessTokenStore,
-  }).pipe(Layer.provideMerge(layerRelayDpopSigner));
+export const layer = ManagedRelay.layerDynamic({
+  readRelayUrl: relayAccountStore.getRelayUrl,
+  clientId: RelayMobileClientId,
+  accessTokenStore: managedRelayAccessTokenStore,
+}).pipe(Layer.provideMerge(layerRelayDpopSigner));

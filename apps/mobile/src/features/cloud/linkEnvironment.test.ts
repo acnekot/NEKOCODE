@@ -23,6 +23,15 @@ import {
   updateLinkedEnvironmentLiveActivityPreference,
 } from "./linkEnvironment";
 
+vi.mock("./relayAccount", async () => {
+  const Constants = (await import("expo-constants")).default;
+  const relayUrl = () => {
+    const extra = Constants.expoConfig?.extra as { relay?: { url?: string } } | undefined;
+    return extra?.relay?.url ?? null;
+  };
+  return { relayAccountStore: { getRelayUrl: relayUrl } };
+});
+
 vi.mock("expo-constants", () => ({
   default: {
     expoConfig: {
