@@ -13,7 +13,6 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BootService from "../cloud/bootService.ts";
 import * as CliState from "../cloud/CliState.ts";
 import { CLOUD_ENDPOINT_RUNTIME_CONFIG, CLOUD_LINK_REVOKED } from "../cloud/config.ts";
-import { hasCloudPublicConfig } from "../cloud/publicConfig.ts";
 import { compareExactServiceVersions } from "../cloud/serviceProtocol.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
@@ -22,7 +21,8 @@ import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import {
   connectSubcommands,
   disconnectCloud,
-  headlessFlag,
+  relayLoginFlags,
+  type RelayLoginOptions,
   linkEnvironmentForConnect,
   requireConnectAllowed,
   runCloudCommand,
@@ -69,16 +69,13 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
     .pipe(Config.option)
     .parse(ConfigProvider.fromEnv({ env: entries }));
   const secrets = yield* ServerSecretStore.ServerSecretStore;
-  const connectRevoked =
-    hasCloudPublicConfig && Option.isSome(yield* secrets.get(CLOUD_LINK_REVOKED));
-  const connect = hasCloudPublicConfig
-    ? connectEnabled({
-        cliDesired: yield* CliState.readCliDesiredCloudLink,
-        cliMode: yield* CliState.readCliDesiredLinkMode,
-        managedTunnel: Option.isSome(yield* secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG)),
-        revoked: connectRevoked,
-      })
-    : null;
+  const connectRevoked = Option.isSome(yield* secrets.get(CLOUD_LINK_REVOKED));
+  const connect = connectEnabled({
+    cliDesired: yield* CliState.readCliDesiredCloudLink,
+    cliMode: yield* CliState.readCliDesiredLinkMode,
+    managedTunnel: Option.isSome(yield* secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG)),
+    revoked: connectRevoked,
+  });
   // Another home's service doesn't read this home's service.env.
   const servesThisHome = service.installed && service.otherBaseDir === undefined;
   return {
@@ -168,7 +165,7 @@ const formatSetup = (setup: Setup, hints: Hints) => {
           [
             "Neko Connect",
             setup.connect
-              ? "on · your T3 account"
+              ? "on · your relay account"
               : setup.connectRevoked
                 ? `off · link revoked. Run \`${hints.connect}\`.`
                 : "off",
@@ -221,7 +218,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   readonly connect: Option.Option<boolean>;
   readonly lan: Option.Option<boolean>;
   readonly yes: boolean;
-  readonly headless: boolean;
+  readonly login: RelayLoginOptions;
 }) {
   const { baseDir } = yield* ServerConfig.ServerConfig;
   const service = yield* BootService.BootService;
@@ -248,7 +245,6 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   const current = { connect: before.connect === true, lan: before.lan };
   // A publish-only link is not "on", but a rollback must put it back.
   const priorPublishOnly =
-    hasCloudPublicConfig &&
     (yield* CliState.readCliDesiredCloudLink) &&
     (yield* CliState.readCliDesiredLinkMode) === "publish_only";
   const plan = planRoutes({ ...before, installed: before.service.installed }, flags);
@@ -324,7 +320,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
 
   if (routes.connect && !current.connect) {
     const linked = yield* linkEnvironmentForConnect({
-      headless: flags.headless,
+      login: flags.login,
       installRelayClient: true,
     });
     if (linked === null) return;
@@ -459,7 +455,7 @@ export const upCommand = Command.make("up", {
   ...projectLocationFlags,
   connect: Flag.Boolean("connect").pipe(
     Flag.withDescription(
-      "Allow access through Neko Connect with your T3 account. Turn off with --no-connect.",
+      "Allow access through your Neko Connect relay. Turn off with --no-connect.",
     ),
     Flag.optional,
   ),
@@ -475,7 +471,7 @@ export const upCommand = Command.make("up", {
     ),
     Flag.withDefault(false),
   ),
-  headless: headlessFlag,
+  ...relayLoginFlags,
 }).pipe(
   Command.withShortDescription("Set up remote access and the nekocode background service."),
   Command.withDescription(
@@ -489,18 +485,26 @@ export const upCommand = Command.make("up", {
     { command: "t3 up --yes", description: "Take the defaults with no questions." },
     { command: "t3 status --json", description: "Read the settings from a script." },
   ]),
-  Command.withHandler((flags) => runCloudCommand(flags, setUp(flags), { quietLogs: true })),
+  Command.withHandler((flags) =>
+    runCloudCommand(flags, setUp({ ...flags, login: flags }), { quietLogs: true }),
+  ),
 );
 
 export const connectCommand = Command.make("connect", {
   ...projectLocationFlags,
-  headless: headlessFlag,
+  ...relayLoginFlags,
 }).pipe(
   Command.withDescription("Set up Neko Connect for this machine. Same as `t3 up --connect`."),
   Command.withHandler((flags) =>
     runCloudCommand(
       flags,
-      setUp({ ...flags, connect: Option.some(true), lan: Option.none(), yes: false }),
+      setUp({
+        ...flags,
+        connect: Option.some(true),
+        lan: Option.none(),
+        yes: false,
+        login: flags,
+      }),
       { quietLogs: true },
     ),
   ),

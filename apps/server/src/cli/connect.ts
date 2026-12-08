@@ -21,8 +21,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as References from "effect/References";
 import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
+import * as CliError from "effect/cli/CliError";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -43,7 +46,7 @@ import {
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_URL_SECRET,
 } from "../cloud/config.ts";
-import { relayUrlConfig } from "../cloud/publicConfig.ts";
+import { defaultRelayUrlConfig } from "../cloud/publicConfig.ts";
 import * as RelayTracing from "../cloud/relayTracing.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -63,76 +66,168 @@ const jsonFlag = Flag.Boolean("json").pipe(
   Flag.withDefault(false),
 );
 
-export const headlessFlag = Flag.Boolean("headless").pipe(
-  Flag.withDescription(
-    "Sign in with a URL and code on any device. Automatic without a terminal or over SSH.",
+export const relayLoginFlags = {
+  relay: Flag.String("relay").pipe(
+    Flag.withDescription("The relay to sign in to, e.g. https://relay.example.com."),
+    Flag.optional,
   ),
-  Flag.withDefault(false),
-);
+  username: Flag.String("username").pipe(
+    Flag.withDescription("Relay account username. Prompted when omitted."),
+    Flag.optional,
+  ),
+  register: Flag.Boolean("register").pipe(
+    Flag.withDescription("Create the account on the relay instead of signing in."),
+    Flag.withDefault(false),
+  ),
+  invite: Flag.String("invite").pipe(
+    Flag.withDescription("Invite code, when the relay requires one to register."),
+    Flag.optional,
+  ),
+} as const;
 
-/**
- * Inside an SSH session there is no local browser to complete the loopback
- * OAuth callback, so the device authorization grant is the only flow that
- * can work.
- */
-const headlessSessionConfig = Config.all({
-  sshConnection: Config.String("SSH_CONNECTION").pipe(Config.option),
-  sshTty: Config.String("SSH_TTY").pipe(Config.option),
-}).pipe(
-  Config.map(({ sshConnection, sshTty }) => Option.isSome(sshConnection) || Option.isSome(sshTty)),
-);
-
-const showDeviceAuthorizationPrompt = (prompt: CliTokenManager.DeviceAuthorizationPrompt) =>
-  Console.log(formatDeviceAuthorizationPrompt(prompt));
-
-function formatDeviceAuthorizationPrompt(
-  prompt: CliTokenManager.DeviceAuthorizationPrompt,
-): string {
-  const minutes = Math.max(1, Math.round(Duration.toMinutes(prompt.expiresIn)));
-  return [
-    "Sign in to Neko Connect. Open on any device:",
-    `  ${prompt.verificationUriComplete ?? prompt.verificationUri}`,
-    `Code: ${prompt.userCode}`,
-    `Waiting for approval. Expires in ${minutes} min. Ctrl+C cancels.`,
-  ].join("\n");
+export interface RelayLoginOptions {
+  readonly relay: Option.Option<string>;
+  readonly username: Option.Option<string>;
+  readonly register: boolean;
+  readonly invite: Option.Option<string>;
 }
 
-const authorizeCli = Effect.fn("cloud.cli.authorize")(function* (options: {
-  readonly headless: boolean;
-}) {
-  const tokens = yield* CliTokenManager.CloudCliTokenManager;
-  // Without a terminal, no key press can open a browser, so sign in with a code.
-  const useOutOfBandOAuth =
-    options.headless ||
-    (yield* headlessSessionConfig) ||
-    !(process.stdin.isTTY && process.stdout.isTTY);
-  if (!useOutOfBandOAuth) {
-    const authorization = yield* tokens.get;
-    if (authorization._tag === "Authorized") {
-      return authorization.token.identity ?? null;
+/** Non-interactive sign-in, for scripts and services: the same values the prompts ask for. */
+const relayLoginEnvConfig = Config.all({
+  username: Config.NonEmptyString("T3CODE_RELAY_USERNAME").pipe(Config.option),
+  password: Config.Redacted("T3CODE_RELAY_PASSWORD").pipe(Config.option),
+});
+
+const promptText = (message: string, initial?: string) =>
+  Prompt.run(Prompt.String({ message, ...(initial ? { default: initial } : {}) }));
+
+const RelayInfoResponse = Schema.Struct({
+  registrationMode: Schema.String,
+  initialized: Schema.Boolean,
+});
+
+/** Whether the relay has no account yet; the first one to register becomes its administrator. */
+const relayNeedsFirstAccount = Effect.fn("cloud.cli.relay_needs_first_account")(function* (
+  relayUrl: string,
+) {
+  const httpClient = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
+  return yield* httpClient.get(`${relayUrl}/v1/accounts/info`).pipe(
+    Effect.flatMap(HttpClientResponse.schemaBodyJson(RelayInfoResponse)),
+    Effect.timeout(Duration.seconds(10)),
+    Effect.map((info) => !info.initialized),
+    Effect.orElseSucceed(() => false),
+  );
+});
+
+export class CloudCliLoginInputError extends Schema.TaggedError<CloudCliLoginInputError>()(
+  "CloudCliLoginInputError",
+  { missing: Schema.Literals(["relay", "username", "password"]) },
+) {
+  override get message(): string {
+    switch (this.missing) {
+      case "relay":
+        return "No relay to sign in to. Pass --relay https://relay.example.com or set T3CODE_RELAY_URL.";
+      case "username":
+        return "No relay username. Pass --username or set T3CODE_RELAY_USERNAME.";
+      case "password":
+        return "No relay password. Run this in a terminal to be asked for it, or set T3CODE_RELAY_PASSWORD.";
     }
   }
-  const existing = yield* tokens.getExisting.pipe(
-    Effect.catchTags({
-      CloudCliCredentialRefreshError: () =>
-        Console.log("Neko Connect sign-in expired. Sign in again.").pipe(Effect.as(Option.none())),
-    }),
-  );
-  if (Option.isSome(existing)) {
-    return existing.value.identity ?? null;
-  }
-  const { token, identity } = yield* CliTokenManager.deviceAuthorizationLogin(
-    showDeviceAuthorizationPrompt,
-  ).pipe(
-    Effect.mapError((cause) =>
-      CliTokenManager.isCloudCliTokenManagerError(cause)
-        ? cause
-        : new CliTokenManager.CloudCliAuthorizationError({ cause }),
-    ),
-  );
-  yield* tokens.store(token);
-  return identity;
-});
+}
+
+const isRefusedSignIn = Schema.is(
+  Schema.Union([
+    CloudCliLoginInputError,
+    CliTokenManager.CloudCliAuthorizationError,
+    CliTokenManager.CloudCliRelayUrlError,
+  ]),
+);
+
+const interactiveTerminal = () => process.stdin.isTTY === true && process.stdout.isTTY === true;
+
+const authorizeCli = Effect.fn("cloud.cli.authorize")(
+  function* (options: RelayLoginOptions) {
+    const tokens = yield* CliTokenManager.CloudCliTokenManager;
+    const explicit =
+      Option.isSome(options.relay) || Option.isSome(options.username) || options.register;
+    const stored = yield* tokens.peek.pipe(Effect.orElseSucceed(() => Option.none()));
+    if (!explicit) {
+      const existing = yield* tokens.getExisting.pipe(
+        Effect.catchTags({
+          CloudCliCredentialRefreshError: (error) =>
+            error.requiresLogin
+              ? Console.log("Neko Connect sign-in expired. Sign in again.").pipe(
+                  Effect.as(Option.none<CliTokenManager.PersistedToken>()),
+                )
+              : Effect.fail(error),
+        }),
+      );
+      if (Option.isSome(existing)) {
+        return existing.value.identity;
+      }
+    }
+
+    const interactive = interactiveTerminal();
+    const env = yield* relayLoginEnvConfig;
+    const envRelay = yield* defaultRelayUrlConfig;
+    const suggestedRelay = Option.getOrUndefined(
+      Option.orElse(
+        Option.map(stored, (token) => token.relayUrl),
+        () => envRelay,
+      ),
+    );
+
+    const relayUrl = Option.isSome(options.relay)
+      ? options.relay.value
+      : interactive
+        ? yield* promptText("Relay address", suggestedRelay)
+        : suggestedRelay;
+    if (!relayUrl) return yield* new CloudCliLoginInputError({ missing: "relay" });
+
+    const firstAccount = yield* relayNeedsFirstAccount(relayUrl.trim().replace(/\/+$/, ""));
+    if (firstAccount) {
+      yield* Console.log(
+        "This relay has no accounts yet. The account you create now becomes its administrator.",
+      );
+    }
+    const register = options.register || firstAccount;
+
+    const username = Option.isSome(options.username)
+      ? options.username.value
+      : Option.isSome(env.username)
+        ? env.username.value
+        : interactive
+          ? yield* promptText(
+              "Username",
+              Option.getOrUndefined(Option.map(stored, (token) => token.identity)),
+            )
+          : undefined;
+    if (!username) return yield* new CloudCliLoginInputError({ missing: "username" });
+
+    const password = Option.isSome(env.password)
+      ? Redacted.value(env.password.value)
+      : interactive
+        ? Redacted.value(yield* Prompt.run(Prompt.Password({ message: "Password" })))
+        : undefined;
+    if (!password) return yield* new CloudCliLoginInputError({ missing: "password" });
+
+    const token = yield* tokens.login({
+      relayUrl,
+      username,
+      password,
+      label: "t3 CLI",
+      ...(register
+        ? { register: Option.isSome(options.invite) ? { inviteCode: options.invite.value } : {} }
+        : {}),
+    });
+    return token.identity;
+  },
+  Effect.catchIf(
+    isRefusedSignIn,
+    // A refused sign-in is an expected outcome: print its message, not a stack.
+    (error) => Effect.fail(new CliError.UserError({ cause: error, userMessage: error.message })),
+  ),
+);
 
 function bytesToString(value: Uint8Array): string {
   return new TextDecoder().decode(value);
@@ -247,7 +342,7 @@ const CLOUD_CLI_LIVE_SERVER_TIMEOUT = Duration.seconds(5);
 const confirmRelayClientInstall = (version: string) =>
   Prompt.run(
     Prompt.Confirm({
-      message: `The T3 relay client is required for Neko Connect. Download and install version ${version}?`,
+      message: `The cloudflared relay client is required for Neko Connect. Download and install version ${version}?`,
       initial: false,
     }),
   );
@@ -416,7 +511,11 @@ const unlinkRelayEnvironment = Effect.fn("cloud.cli.unlink_relay_environment")(f
 
   const environment = yield* ServerEnvironment.ServerEnvironmentIdentity;
   const environmentId = yield* environment.getEnvironmentId;
-  const relayUrl = yield* relayUrlConfig;
+  // The relay this environment linked through; a CLI sign-in to another relay cannot revoke it.
+  const linkedRelayUrl = yield* (yield* ServerSecretStore.ServerSecretStore).get(RELAY_URL_SECRET);
+  const relayUrl = Option.isSome(linkedRelayUrl)
+    ? bytesToString(linkedRelayUrl.value)
+    : token.value.relayUrl;
   const httpClient = yield* HttpClient.HttpClient;
   const response = yield* HttpClientRequest.delete(
     `${relayUrl}/v1/client/environment-links/${encodeURIComponent(environmentId)}`,
@@ -471,11 +570,11 @@ const reportCloudDisconnectResults = Effect.fn("cloud.cli.report_disconnect_resu
       yield* Console.warn(
         input.clearAuthorization
           ? "Could not revoke the relay-side environment record before signing out.\nThe stored CLI authorization was still removed locally."
-          : "Could not revoke the relay-side environment record yet.\nRun `t3 connect unlink` again when the relay is reachable, or deregister it from the Neko Connect page of your T3 account.",
+          : "Could not revoke the relay-side environment record yet.\nRun `t3 connect unlink` again when the relay is reachable, or deregister it in the Neko Connect account page of any signed-in client.",
       );
     } else if (input.relayResult.value.status === "not-authenticated") {
       yield* Console.warn(
-        "The relay-side environment record was not revoked.\nDeregister it from the Neko Connect page of your T3 account, or run `t3 connect login` and retry.",
+        "The relay-side environment record was not revoked.\nDeregister it in the Neko Connect account page of any signed-in client, or run `t3 connect login` and retry.",
       );
     } else if (input.relayResult.value.status === "revoked") {
       yield* Console.log("Revoked the relay-side environment record.");
@@ -569,7 +668,7 @@ function formatRelayClientReady(version: string): string {
 }
 
 const linkEnvironmentForConnect = Effect.fn("cloud.cli.link_environment")(function* (options: {
-  readonly headless: boolean;
+  readonly login: RelayLoginOptions;
   readonly publishOnly?: boolean;
   /** For `t3 up`, where the user already chose Neko Connect: install it quietly, without asking. */
   readonly installRelayClient?: boolean;
@@ -596,7 +695,7 @@ const linkEnvironmentForConnect = Effect.fn("cloud.cli.link_environment")(functi
     }
   }
 
-  const identity = yield* authorizeCli(options);
+  const identity = yield* authorizeCli(options.login);
   yield* CliState.setCliDesiredCloudLink(true, publishOnly ? "publish_only" : "managed");
   if (yield* CliState.dropRevokedCloudLink) {
     yield* Console.log("Replacing the link Neko Connect revoked.");
@@ -611,9 +710,11 @@ export { linkEnvironmentForConnect };
 
 const connectLoginCommand = Command.make("login", {
   ...projectLocationFlags,
-  headless: headlessFlag,
+  ...relayLoginFlags,
 }).pipe(
-  Command.withDescription("Authorize the Neko Connect CLI without enabling remote access."),
+  Command.withDescription(
+    "Sign in to your Neko Connect relay without enabling remote access. Asks for anything not passed as a flag or set in T3CODE_RELAY_URL, T3CODE_RELAY_USERNAME and T3CODE_RELAY_PASSWORD.",
+  ),
   Command.withHandler((flags) =>
     runCloudCommand(
       flags,
@@ -629,7 +730,7 @@ const connectLoginCommand = Command.make("login", {
 
 const connectLinkCommand = Command.make("link", {
   ...projectLocationFlags,
-  headless: headlessFlag,
+  ...relayLoginFlags,
   publishOnly: Flag.Boolean("publish-only").pipe(
     Flag.withDescription(
       "Link to publish agent activity only, with no managed tunnel. Reach this environment out of band (e.g. Tailscale).",
@@ -644,7 +745,10 @@ const connectLinkCommand = Command.make("link", {
       Effect.gen(function* () {
         yield* requireConnectAllowed;
         yield* Console.log("Neko Connect\n");
-        const linked = yield* linkEnvironmentForConnect(flags);
+        const linked = yield* linkEnvironmentForConnect({
+          login: flags,
+          publishOnly: flags.publishOnly,
+        });
         if (linked) {
           const config = yield* ServerConfig.ServerConfig;
           const running = yield* readLiveServerRuntimeState(config.serverRuntimeStatePath);

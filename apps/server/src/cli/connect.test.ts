@@ -77,7 +77,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         const fs = yield* FileSystem.FileSystem;
         const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-connect-hint-test-" });
 
-        yield* Command.runWith(makeCli({ cloudEnabled: true }), { version: "0.0.0" })([
+        yield* Command.runWith(makeCli(), { version: "0.0.0" })([
           "connect",
           subcommand,
           "--base-dir",
@@ -171,7 +171,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
               );
         }
 
-        yield* Command.runWith(makeCli({ cloudEnabled: true }), { version: "0.0.0" })([
+        yield* Command.runWith(makeCli(), { version: "0.0.0" })([
           "connect",
           options?.command ?? "unlink",
           "--base-dir",
@@ -295,12 +295,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         yield* fs.chmod(relayClientPath, 0o755);
         yield* fs.makeDirectory(`${baseDir}/userdata/secrets`, { recursive: true });
         yield* fs.writeFileString(
-          `${baseDir}/userdata/secrets/cloud-cli-oauth-token.bin`,
+          `${baseDir}/userdata/secrets/relay-account-cli-session.bin`,
           JSON.stringify({
+            relayUrl: "https://relay.example.test",
+            userId: "user-1",
             accessToken: "access",
             refreshToken: "refresh",
             expiresAtEpochMs: 4_102_444_800_000,
-            identity: "user@example.com",
+            identity: "neko",
           }),
         );
         const state = yield* makePersistedServerRuntimeState({
@@ -312,10 +314,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           state: { ...state, pid: process.pid },
         });
 
-        yield* Command.runWith(makeCli({ cloudEnabled: true }), { version: "0.0.0" })([
+        yield* Command.runWith(makeCli(), { version: "0.0.0" })([
           "connect",
           "link",
-          "--headless",
           "--base-dir",
           baseDir,
         ]).pipe(
@@ -329,7 +330,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         const printed = (yield* TestConsole.logLines).join("\n");
         const restart = yield* resolveHostCliCommand("service restart", ["--base-dir", baseDir]);
         const serve = yield* resolveHostCliCommand("serve", ["--base-dir", baseDir]);
-        assert.include(printed, "✓ Authorized as user@example.com");
+        assert.include(printed, "✓ Authorized as neko");
         assert.include(printed, `\`${restart.command}\``);
         assert.notInclude(printed, `\`${serve.command}\``);
       }).pipe(

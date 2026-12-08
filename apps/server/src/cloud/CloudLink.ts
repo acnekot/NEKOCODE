@@ -98,7 +98,6 @@ import * as ManagedEndpointRuntime from "./ManagedEndpointRuntime.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { relayUrlConfig } from "./publicConfig.ts";
 import {
   filterRelayResponse,
   relayRequestError,
@@ -297,12 +296,6 @@ export const shouldRetryCloudLink = (error: unknown): boolean =>
 
 const rollbackFailed = (cause: unknown) =>
   Effect.logWarning("Could not roll back a Neko Connect preference", { cause });
-
-const requireRelayUrl = relayUrlConfig.pipe(
-  Effect.mapError(
-    (cause) => new CloudLinkInternalError({ operation: "relay-url-unconfigured", cause }),
-  ),
-);
 
 function bytesToString(bytes: Uint8Array): string {
   return new TextDecoder().decode(bytes);
@@ -880,7 +873,7 @@ const make = Effect.gen(function* () {
       );
       const mode = yield* readCliDesiredLinkMode.pipe(withSecrets);
       const managedTunnelsEnabled = mode !== "publish_only";
-      const relayUrl = yield* requireRelayUrl;
+      const relayUrl = token.relayUrl;
       const challenge = yield* relayClientRequest({
         url: `${relayUrl}/v1/client/environment-link-challenges`,
         token: token.accessToken,
@@ -1251,23 +1244,23 @@ const make = Effect.gen(function* () {
       yield* Effect.logInfo("Keeping the managed tunnel across the update restart");
       return false;
     }
-    const relayUrl = yield* requireRelayUrl.pipe(Effect.option);
     const installedRelayUrl = yield* secrets.get(RELAY_URL_SECRET);
-    if (
-      Option.isNone(relayUrl) ||
-      Option.isNone(installedRelayUrl) ||
-      normalizeSecureRelayUrl(bytesToString(installedRelayUrl.value)) !== relayUrl.value
-    ) {
+    if (Option.isNone(installedRelayUrl)) {
       return false;
     }
     const token = yield* cliTokenManager.getExisting;
-    if (Option.isNone(token)) {
+    // Only a CLI sign-in to the relay this environment linked through can release its tunnel.
+    if (
+      Option.isNone(token) ||
+      normalizeSecureRelayUrl(bytesToString(installedRelayUrl.value)) !== token.value.relayUrl
+    ) {
       return false;
     }
+    const relayUrl = token.value.relayUrl;
     const environmentId = yield* environment.getEnvironmentId;
     yield* endpointRuntime.applyConfig(null);
     const response = yield* HttpClientRequest.delete(
-      `${relayUrl.value}/v1/client/environment-links/${encodeURIComponent(environmentId)}/tunnel`,
+      `${relayUrl}/v1/client/environment-links/${encodeURIComponent(environmentId)}/tunnel`,
     ).pipe(
       HttpClientRequest.bearerToken(token.value.accessToken),
       httpClient.execute,
