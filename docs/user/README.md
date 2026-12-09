@@ -9,7 +9,7 @@ Welcome to nekocode. This guide explains how nekocode works, what you need befor
 
 ## How nekocode works
 
-nekocode is an open-source control plane for coding agents. It gives the coding agents already installed on your computer (or server) one fast, unified interface across **desktop**, **web** (`app.nekocode.invalid` or local), and **mobile** (iOS and Android).
+nekocode is an open-source control plane for coding agents. It gives the coding agents already installed on your computer (or server) one fast, unified interface across **desktop**, **web** (served by your own server or relay), and **mobile** (Android).
 
 ![Desktop, web, and phone clients connect to the nekocode server on your host, which drives the coding agents installed there; agents talk directly to your provider](./images/how-it-works.svg)
 

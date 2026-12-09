@@ -181,6 +181,9 @@ jobs:
       - name: Install dependencies
         run: vp install
 
+      - name: Set the release version
+        run: node scripts/update-release-package-versions.ts "${{ needs.meta.outputs.version }}"
+
       - name: Build the server and web client
         run: vp run --filter t3 build
 
@@ -261,6 +264,9 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: vp install
+
+      - name: Set the release version
+        run: node scripts/update-release-package-versions.ts "${{ needs.meta.outputs.version }}"
 
       # Unsigned: macOS asks users to allow the app in System Settings, Windows SmartScreen warns once.
       - name: Build

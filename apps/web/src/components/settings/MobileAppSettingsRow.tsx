@@ -1,31 +1,21 @@
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { T, useGT, Var } from "gt-react";
 
-import { AndroidIcon, AppleIcon } from "../Icons";
+import { MOBILE_APP_URL } from "../../branding";
+
+import { AndroidIcon } from "../Icons";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { QRCodeSvg } from "../ui/qr-code";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
+// The Android app ships as an APK on GitHub Releases; there is no store listing or iOS build.
 const stores = [
-  {
-    label: msg("iPhone and iPad"),
-    store: "App Store",
-    url: "https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824",
-    Icon: AppleIcon,
-  },
-  {
-    label: "Android",
-    store: "Google Play",
-    url: "https://play.google.com/store/apps/details?id=dev.acnekot.nekocode",
-    Icon: AndroidIcon,
-  },
+  { label: "Android", store: "GitHub Releases", url: MOBILE_APP_URL, Icon: AndroidIcon },
 ];
-
 export function MobileAppSettingsRow() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
-  const m = useMessages();
   return (
     <SettingsRow
       {...searchableSetting("mobile-app")}
@@ -36,7 +26,7 @@ export function MobileAppSettingsRow() {
             <Popover key={store}>
               <PopoverTrigger render={<Button size="sm" variant="outline" />}>
                 <Icon />
-                {m(label)}
+                {label}
               </PopoverTrigger>
               <PopoverPopup align="end">
                 <div className="flex flex-col items-center gap-3">

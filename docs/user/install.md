@@ -71,9 +71,9 @@ Select a WSL distro in **Settings → Sharing & access** to run agents and proje
 
 ## Mobile app
 
-Install from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=dev.acnekot.nekocode) (QR codes are also in **Settings → About → Mobile app**). The mobile app connects to a server on another machine via [remote access](./remote-access.md).
+The mobile app is Android only. Download `nekocode-<version>-android.apk` from [Releases](https://github.com/acnekot/nekocode/releases/latest) (a QR code is also in **Settings → About → Mobile app**) and allow installing unknown apps when Android asks. It connects to a server on another machine via [remote access](./remote-access.md).
 
-- Store builds work with both Stable and Nightly servers. Optional Android beta APKs are under [Android beta releases](https://github.com/acnekot/nekocode/releases?q=android-beta-).
+- Newer APKs install over older ones and keep your data.
 - If the mobile app crashes on launch, open **Settings → Diagnostics** on the next launch to copy recent startup crash reports.
 
 ## Providers

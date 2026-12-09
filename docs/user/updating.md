@@ -43,7 +43,7 @@ Open **Settings → Providers** and click **Update now** on individual providers
 ## Mobile updates
 
 - Update connected environments and providers from **Settings → Environments** on mobile.
-- Update the mobile app via the App Store or Google Play (background over-the-air updates apply on next app switch and preserve drafts/queued messages).
+- Update the mobile app by installing the newer APK from [Releases](https://github.com/acnekot/nekocode/releases/latest) over the old one.
 
 ## Troubleshooting
 
