@@ -1624,7 +1624,7 @@ export const layerRelayTunnel = (
       ),
     ),
   ).pipe(
-    Layer.provide(
+    Layer.provideMerge(
       Layer.mergeAll(layerTunnelClient(clients.tunnelClient), layerDnsClient(clients.dnsClient)),
     ),
   );
