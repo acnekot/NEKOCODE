@@ -1,4 +1,32 @@
+{
+	# Certificates for relay-tunnel hostnames are issued on first use, only for hostnames the relay
+	# has allocated.
+	on_demand_tls {
+		ask http://relay:8081/v1/tunnel/ask
+	}
+}
+
 {$RELAY_DOMAIN} {
-	encode zstd gzip
-	reverse_proxy relay:8080
+	handle /v1/tunnel/* {
+		reverse_proxy relay:8081
+	}
+	handle {
+		encode zstd gzip
+		reverse_proxy relay:8080
+	}
+}
+
+# The relay's own tunnel, used when no Cloudflare account is configured. Needs a wildcard DNS
+# record for *.RELAY_TUNNEL_DOMAIN pointing at this server.
+*.{$RELAY_TUNNEL_DOMAIN:tunnel.invalid} {
+	tls {
+		on_demand
+	}
+	reverse_proxy relay:8082 {
+		# The relay routes a whole upstream connection by its first request's Host, so
+		# connections must never be shared between hostnames.
+		transport http {
+			keepalive off
+		}
+	}
 }

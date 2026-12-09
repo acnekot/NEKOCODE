@@ -11,6 +11,7 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import { RelayApi } from "@t3tools/contracts/relay";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import { migrate } from "drizzle-orm/effect-postgres/migrator";
+import { eq } from "drizzle-orm";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -63,10 +64,12 @@ import * as ManagedEndpointAllocations from "./environments/ManagedEndpointAlloc
 import * as ManagedEndpointProvider from "./environments/ManagedEndpointProvider.ts";
 import * as ManagedEndpointReaper from "./environments/ManagedEndpointReaper.ts";
 import * as ManagedTunnelLimits from "./environments/ManagedTunnelLimits.ts";
+import * as RelayTunnel from "./environments/RelayTunnel.ts";
 import * as HeldHooks from "./hooks/HeldHooks.ts";
 import * as HookForwarder from "./hooks/HookForwarder.ts";
 import * as HookInbox from "./hooks/HookInbox.ts";
 import * as RelayHttpApi from "./http/Api.ts";
+import { relayManagedEndpointAllocations } from "./persistence/schema.ts";
 import { DeliveryQueueSendError } from "./agentActivity/DeliveryQueue.ts";
 import * as WebCrypto from "./WebCrypto.ts";
 
@@ -92,6 +95,8 @@ const settingsConfig = Config.all({
   tunnelDomain: optionalString("RELAY_TUNNEL_DOMAIN"),
   tunnelNamespace: Config.String("RELAY_TUNNEL_NAMESPACE").pipe(Config.withDefault("nekocode")),
   fallbackTunnel: Config.Boolean("RELAY_FALLBACK_TUNNEL").pipe(Config.withDefault(true)),
+  tunnelControlPort: Config.Port("RELAY_TUNNEL_CONTROL_PORT").pipe(Config.withDefault(8081)),
+  tunnelPublicPort: Config.Port("RELAY_TUNNEL_PUBLIC_PORT").pipe(Config.withDefault(8082)),
   defaultTunnelLimit: Config.Int("RELAY_DEFAULT_TUNNEL_LIMIT").pipe(Config.withDefault(3)),
   fcmServiceAccount: Config.option(Config.Redacted("FCM_SERVICE_ACCOUNT")),
   cleanupMode: RelayConfiguration.managedEndpointCleanupModeConfig,
@@ -115,6 +120,19 @@ const loadSigningKeys = (dataDir: string) =>
       privateKey: Redacted.make(NodeFS.readFileSync(privatePath, "utf8")),
       publicKey: NodeFS.readFileSync(publicPath, "utf8"),
     };
+  });
+
+/** HMAC secret for relay-tunnel connector tokens; kept beside the signing key. */
+const loadTunnelSecret = (dataDir: string) =>
+  Effect.sync(() => {
+    const secretPath = NodePath.join(dataDir, "tunnel-secret");
+    if (!NodeFS.existsSync(secretPath)) {
+      NodeFS.mkdirSync(dataDir, { recursive: true });
+      NodeFS.writeFileSync(secretPath, NodeCrypto.randomBytes(32).toString("base64url"), {
+        mode: 0o600,
+      });
+    }
+    return Buffer.from(NodeFS.readFileSync(secretPath, "utf8").trim(), "base64url");
   });
 
 const migrationsFolder = NodeURL.fileURLToPath(new URL("../migrations/postgres", import.meta.url));
@@ -154,11 +172,16 @@ const program = Effect.gen(function* () {
         }
       : undefined;
   const cloudflare = cloudflareSettings !== undefined;
+  // The relay's own tunnel stands in only when no Cloudflare account is configured.
+  const relayTunnel = !cloudflare && settings.fallbackTunnel && Boolean(settings.tunnelDomain);
   if (!cloudflare) {
     yield* Effect.logWarning(
-      "Cloudflare tunnels are off: set CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_ZONE_ID and RELAY_TUNNEL_DOMAIN to enable them",
+      relayTunnel
+        ? "Cloudflare tunnels are off; computers connect through the relay's own WebSocket tunnel"
+        : "Tunnels are off: set RELAY_TUNNEL_DOMAIN, and the CLOUDFLARE_* variables to use Cloudflare tunnels",
     );
   }
+  const tunnelsEnabled = cloudflare || relayTunnel;
 
   const configuration = RelayConfiguration.RelayConfiguration.of({
     relayIssuer,
@@ -170,8 +193,8 @@ const program = Effect.gen(function* () {
     apnsDeliveryJobSigningSecret: Redacted.make(NodeCrypto.randomBytes(32).toString("base64url")),
     cloudMintPrivateKey: keys.privateKey,
     cloudMintPublicKey: keys.publicKey,
-    managedEndpointBaseDomain: cloudflare ? settings.tunnelDomain : undefined,
-    managedEndpointNamespace: cloudflare ? settings.tunnelNamespace : undefined,
+    managedEndpointBaseDomain: tunnelsEnabled ? settings.tunnelDomain : undefined,
+    managedEndpointNamespace: tunnelsEnabled ? settings.tunnelNamespace : undefined,
     managedEndpointCleanupMode: settings.cleanupMode,
     fallbackTunnelEnabled: settings.fallbackTunnel,
     defaultManagedTunnelLimit: settings.defaultTunnelLimit,
@@ -224,9 +247,35 @@ const program = Effect.gen(function* () {
     clear: Effect.fn("HookInbox.clear")(function* () {}),
   });
 
-  const layerManagedEndpoints = ManagedEndpointProvider.layerCloudflareApi(
-    yield* CloudflareApi.make(cloudflareSettings).pipe(Effect.provide(FetchHttpClient.layer)),
-  );
+  const relayTunnelConnectUrl = `${relayIssuer.replace(/^http/u, "ws")}/v1/tunnel`;
+  const findAllocation = (column: "hostname" | "tunnelName", value: string) =>
+    db
+      .select({
+        hostname: relayManagedEndpointAllocations.hostname,
+        tunnelId: relayManagedEndpointAllocations.tunnelId,
+        tunnelReleasedAt: relayManagedEndpointAllocations.tunnelReleasedAt,
+        origin: relayManagedEndpointAllocations.origin,
+      })
+      .from(relayManagedEndpointAllocations)
+      .where(eq(relayManagedEndpointAllocations[column], value))
+      .limit(1)
+      .pipe(Effect.map((rows) => rows[0] ?? null));
+  const layerManagedEndpoints = relayTunnel
+    ? ManagedEndpointProvider.layerRelayTunnel(
+        yield* RelayTunnel.make({
+          secret: yield* loadTunnelSecret(settings.dataDir),
+          host: settings.host,
+          controlPort: settings.tunnelControlPort,
+          publicPort: settings.tunnelPublicPort,
+          lookupTunnel: (tunnelName) => findAllocation("tunnelName", tunnelName),
+          hostnameExists: (hostname) =>
+            findAllocation("hostname", hostname).pipe(Effect.map((row) => row !== null)),
+        }),
+        relayTunnelConnectUrl,
+      )
+    : ManagedEndpointProvider.layerCloudflareApi(
+        yield* CloudflareApi.make(cloudflareSettings).pipe(Effect.provide(FetchHttpClient.layer)),
+      );
 
   const layerFoundation = Layer.empty.pipe(
     Layer.provideMerge(ApnsClient.layer.pipe(Layer.provideMerge(ApnsProviderTokens.layer))),
@@ -397,7 +446,7 @@ const program = Effect.gen(function* () {
     url: relayIssuer,
     port: settings.port,
     cloudflareTunnels: cloudflare,
-    fallbackTunnel: settings.fallbackTunnel,
+    relayTunnel,
   });
   return yield* Effect.never;
 });

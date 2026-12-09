@@ -175,11 +175,19 @@ export const RelayManagedEndpointOrigin = Schema.Struct({
 });
 export type RelayManagedEndpointOrigin = typeof RelayManagedEndpointOrigin.Type;
 
+/** How the host reaches its tunnel: cloudflared, or the relay's own WebSocket tunnel. */
+export const RelayManagedEndpointTransport = Schema.Literals(["cloudflared", "relay_websocket"]);
+export type RelayManagedEndpointTransport = typeof RelayManagedEndpointTransport.Type;
+
 export const RelayManagedEndpointRuntimeConfig = Schema.Struct({
   providerKind: RelayManagedEndpointProviderKind,
   connectorToken: TrimmedNonEmptyString,
   tunnelId: Schema.optional(TrimmedNonEmptyString),
   tunnelName: Schema.optional(TrimmedNonEmptyString),
+  // Absent means cloudflared, which every relay before the fallback tunnel used.
+  transport: Schema.optional(RelayManagedEndpointTransport),
+  /** `wss://` base the host's relay_websocket connector dials. */
+  connectUrl: Schema.optional(TrimmedNonEmptyString),
 });
 export type RelayManagedEndpointRuntimeConfig = typeof RelayManagedEndpointRuntimeConfig.Type;
 

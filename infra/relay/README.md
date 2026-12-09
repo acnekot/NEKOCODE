@@ -32,17 +32,19 @@
 
 ### 隧道
 
-电脑需要一个公网可达的地址，手机才能连上。
+电脑需要一个公网可达的地址，手机才能连上。每台电脑会分到一个 `RELAY_TUNNEL_DOMAIN` 下的主机名，例如 `abc123.tunnels.example.com`。
 
-- **Cloudflare 命名隧道（首选）**：填写 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_ZONE_ID`、`RELAY_TUNNEL_DOMAIN`。中继会在**你自己的** Cloudflare 账号里为每台电脑创建隧道和 DNS 记录，电脑上的 nekocode 用 `cloudflared` 接入。
+- **Cloudflare 命名隧道（首选）**：填写 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_ZONE_ID`、`RELAY_TUNNEL_DOMAIN`。中继会在**你自己的** Cloudflare 账号里为每台电脑创建隧道和 DNS 记录，电脑上的 nekocode 用 `cloudflared` 接入，流量不经过中继服务器。
   - API Token 权限：`Account › Cloudflare Tunnel › Edit`，以及隧道域名所在 Zone 的 `Zone › DNS › Edit`。
-  - `RELAY_DEFAULT_TUNNEL_LIMIT` 是每个账号的隧道上限，管理员可以单独调整。
-- **中继 WebSocket 隧道（备用）**：只在 Cloudflare 隧道不可用时启用，流量经过中继服务器转发。由 `RELAY_FALLBACK_TUNNEL` 控制。
+- **中继 WebSocket 隧道（备用）**：不填 Cloudflare 变量时自动启用（`RELAY_FALLBACK_TUNNEL=true`，默认开启）。电脑通过 WebSocket 连到中继，流量经中继服务器转发。
+  - 额外添加一条泛域名记录：`*.tunnels.example.com` 的 A/AAAA 指向本服务器。
+  - Caddy 会在每个主机名首次访问时自动签发证书，只为中继分配过的主机名签发。
+- `RELAY_DEFAULT_TUNNEL_LIMIT` 是每个账号的隧道上限，管理员可以单独调整。
 
 ### 数据
 
 - Postgres 存账号、绑定关系和隧道记录（`postgres` 卷），启动时自动迁移。
-- 中继的签名密钥在首次启动时生成，保存在 `relay-data` 卷的 `/data/signing-key.pem`。丢失后所有已签发的凭证都会失效，需要重新登录和绑定，请一并备份。
+- 中继的签名密钥在首次启动时生成，保存在 `relay-data` 卷的 `/data/signing-key.pem`（中继隧道的令牌密钥在 `/data/tunnel-secret`）。丢失后所有已签发的凭证都会失效，需要重新登录和绑定，请一并备份。
 
 ## 环境变量
 
@@ -55,7 +57,9 @@
 | `CLOUDFLARE_*`               | 见上文「隧道」                                     |
 | `RELAY_TUNNEL_DOMAIN`        | 隧道主机名的上级域名                               |
 | `RELAY_TUNNEL_NAMESPACE`     | 隧道名前缀，同一 Cloudflare 账号跑多个中继时区分用 |
-| `RELAY_FALLBACK_TUNNEL`      | 是否启用中继备用隧道，默认 `true`                  |
+| `RELAY_FALLBACK_TUNNEL`      | 未配置 Cloudflare 时启用中继隧道，默认 `true`      |
+| `RELAY_TUNNEL_CONTROL_PORT`  | 中继隧道控制端口，默认 `8081`                      |
+| `RELAY_TUNNEL_PUBLIC_PORT`   | 中继隧道公网流量端口，默认 `8082`                  |
 | `RELAY_DEFAULT_TUNNEL_LIMIT` | 每个账号默认隧道数，默认 `3`                       |
 | `RELAY_TUNNEL_CLEANUP_MODE`  | 闲置隧道清理：`off`（默认）/`dry-run`/`enabled`    |
 | `FCM_SERVICE_ACCOUNT`        | Firebase 服务账号 JSON，用于 Android 推送          |

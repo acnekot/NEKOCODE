@@ -17,6 +17,7 @@ services:
       retries: 5
 
   relay:
+    image: ${RELAY_IMAGE:-ghcr.io/acnekot/nekocode-relay:latest}
     build:
       context: ../..
       dockerfile: infra/relay/Dockerfile
@@ -48,6 +49,7 @@ services:
       - "443:443/udp"
     environment:
       RELAY_DOMAIN: ${RELAY_DOMAIN}
+      RELAY_TUNNEL_DOMAIN: ${RELAY_TUNNEL_DOMAIN:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

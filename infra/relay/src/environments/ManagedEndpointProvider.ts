@@ -1599,6 +1599,36 @@ const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(ManagedEndpointProvider, make);
 
+/** The provider over the relay's own tunnel: same allocations, hosts dial the relay instead. */
+export const layerRelayTunnel = (
+  clients: {
+    readonly tunnelClient: ManagedEndpointTunnelClient["Service"];
+    readonly dnsClient: ManagedEndpointDnsClient["Service"];
+  },
+  connectUrl: string,
+) =>
+  Layer.effect(
+    ManagedEndpointProvider,
+    make.pipe(
+      Effect.map((provider) =>
+        ManagedEndpointProvider.of({
+          ...provider,
+          provision: (input) =>
+            provider.provision(input).pipe(
+              Effect.map((result) => ({
+                ...result,
+                runtime: { ...result.runtime, transport: "relay_websocket" as const, connectUrl },
+              })),
+            ),
+        }),
+      ),
+    ),
+  ).pipe(
+    Layer.provide(
+      Layer.mergeAll(layerTunnelClient(clients.tunnelClient), layerDnsClient(clients.dnsClient)),
+    ),
+  );
+
 export const layerCloudflareApi = (api: CloudflareApi.CloudflareApi) => {
   // Created once per process so its cached pause survives layer rebuilds.
   const cloudflare = makeCloudflareApiGate();
