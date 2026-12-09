@@ -334,15 +334,6 @@ overrides:
   '@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-x64-musl': '-'
   '@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-arm64': '-'
   '@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-x64': '-'
-  '@clerk/backend': 3.33.0
-  '@clerk/clerk-js': 6.47.0
-  '@clerk/clerk-js>@base-org/account': '-'
-  '@clerk/clerk-js>@coinbase/wallet-sdk': '-'
-  '@clerk/clerk-js>@wallet-standard/core': '-'
-  '@clerk/electron': 0.1.20
-  '@clerk/electron-passkeys': 0.0.3
-  '@clerk/react': 6.19.6
-  '@clerk/shared': 4.49.0
   '@effect/atom-react': 4.2.0
   '@effect/platform-bun': 4.2.0
   '@effect/platform-node': 4.2.0

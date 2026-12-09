@@ -9,7 +9,6 @@ import {
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { Button } from "../ui/button";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -38,8 +37,7 @@ export function LabsSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection id="beta" title={gt`Beta`}>
         <BoringSidebarRow />
-        {/* Clerk is only mounted when this build has Neko Connect. */}
-        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
+        <GuestLinksRowWithSignIn />
         <LinkedEnvironmentsRow />
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
@@ -109,7 +107,7 @@ function GuestLinksRowWithSignIn() {
   const gt = useGT();
   const { isSignedIn } = useRelayAuth();
   const openAuthPrompt = openRelaySignIn;
-  // `isSignedIn` is undefined until Clerk loads.
+  // `isSignedIn` is undefined until the relay account loads.
   if (isSignedIn !== false) return <GuestLinksRow />;
   return (
     <SettingsRow

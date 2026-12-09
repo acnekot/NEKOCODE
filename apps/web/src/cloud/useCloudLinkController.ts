@@ -155,7 +155,7 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
       // Unlink needs no relay token; failed token reads must still allow it.
       const unlinkResult = await unlinkEnvironment({
         target,
-        clerkToken: tokenResult._tag === "Success" ? (tokenResult.value ?? null) : null,
+        accountToken: tokenResult._tag === "Success" ? (tokenResult.value ?? null) : null,
       });
       refreshManagedTunnelUsage();
       if (unlinkResult._tag === "Failure") {
@@ -182,8 +182,8 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
         reportUpdateFailure(squashAtomCommandFailure(tokenResult));
         return false;
       }
-      const clerkToken = tokenResult.value;
-      if (!clerkToken) {
+      const accountToken = tokenResult.value;
+      if (!accountToken) {
         reportUpdateFailure(new Error(m(msg("Sign in to Neko Connect before enabling this."))));
         return false;
       }
@@ -202,7 +202,7 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
         }
         const linkResult = await linkEnvironment({
           target,
-          clerkToken,
+          accountToken,
           mode: desired.managedTunnel ? "managed" : "publish_only",
         });
         // Any link attempt can change the account's tunnel count.

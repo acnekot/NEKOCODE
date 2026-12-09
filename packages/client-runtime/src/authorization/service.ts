@@ -373,7 +373,7 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
     identity: ClientCapabilities.CloudSessionIdentity,
   ) {
     yield* assertSession(identity);
-    const clerkToken = yield* cloudSession.clerkToken.pipe(
+    const accountToken = yield* cloudSession.accountToken.pipe(
       Effect.withSpan("relay.connection.cloudSessionToken.resolve"),
     );
     const deviceId = yield* deviceIdentity.deviceId.pipe(
@@ -382,7 +382,7 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
     yield* assertSession(identity);
     const connected = yield* relay
       .connectEnvironment({
-        clerkToken,
+        accountToken,
         scopes: [RelayEnvironmentConnectScope],
         environmentId,
         ...(Option.isSome(deviceId) ? { deviceId: deviceId.value } : {}),

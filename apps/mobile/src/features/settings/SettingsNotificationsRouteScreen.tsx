@@ -104,7 +104,7 @@ const saveLocalPreference = (liveActivitiesEnabled: boolean) =>
 
 const linkEnvironmentWithPreference = Effect.fn("linkEnvironmentWithPreference")(function* (
   environmentId: EnvironmentId,
-  input: { readonly clerkToken: string; readonly liveActivitiesEnabled: boolean },
+  input: { readonly accountToken: string; readonly liveActivitiesEnabled: boolean },
 ) {
   const exit = yield* Effect.exit(
     linkLiveActivityEnvironment.run(appAtomRegistry, { environmentId, input }),
@@ -367,7 +367,7 @@ export function SettingsNotificationsRouteScreen() {
           canUpdateEnvironment: (id) => canManageConnect(id, AuthRelayWriteScope),
           enabled: true,
           previousEnabled: liveActivitiesPreferenceEnabled,
-          clerkToken: tokenResult.value,
+          accountToken: tokenResult.value,
           connections,
         }),
       ),
@@ -458,7 +458,7 @@ export function SettingsNotificationsRouteScreen() {
           canUpdateEnvironment: (id) => canManageConnect(id, AuthRelayWriteScope),
           enabled: false,
           previousEnabled: liveActivitiesPreferenceEnabled,
-          clerkToken: token,
+          accountToken: token,
           connections,
         }),
       ),

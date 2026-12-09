@@ -18,7 +18,6 @@ import {
   EMPTY_CONNECT_ONBOARDING_OPT_OUT_STATE,
 } from "~/cloud/connectOnboarding";
 import { useManagedTunnelUsage } from "~/cloud/managedRelayState";
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useUpdatePrimarySettings } from "~/hooks/useSettings";
@@ -49,12 +48,6 @@ import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { WizardSteps, WizardPopup, WizardHeader, WizardPanel, WizardFooter } from "../ui/wizard";
 
-export function ConnectOnboardingDialog() {
-  if (!hasCloudPublicConfig()) return null;
-
-  return <ConfiguredConnectOnboardingDialog />;
-}
-
 type OnboardingStep = "publish" | "devices";
 
 const EMPTY_SESSION_STATE_ATOM = Atom.make(AsyncResult.initial<AuthSessionState>());
@@ -68,8 +61,8 @@ function canPublishOnEnvironment(id: EnvironmentId | null): boolean {
   );
 }
 
-function ConfiguredConnectOnboardingDialog() {
-  // Pending Clerk sessions must not look signed out or activation would look like a new sign-in.
+export function ConnectOnboardingDialog() {
+  // Pending relay sessions must not look signed out or activation would look like a new sign-in.
   const { isLoaded, isSignedIn, userId } = useRelayAuth();
   const gt = useGT();
   const m = useMessages();
@@ -234,7 +227,7 @@ function ConfiguredConnectOnboardingDialog() {
   };
 
   const openAccountPage = accountPage.open;
-  // The account page is a Clerk modal, so close this dialog before it opens.
+  // The account page is its own dialog, so close this dialog before it opens.
   const leaveForAccountPage = openAccountPage
     ? (page: T3ConnectAccountPageUrl) => {
         complete();

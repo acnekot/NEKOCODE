@@ -65,10 +65,13 @@ vi.mock(import("@t3tools/client-runtime/state/session"), async (original) => {
     })) as never,
   };
 });
-vi.mock(import("../../cloud/publicConfig"), async (original) => ({
-  ...(await original()),
-  hasCloudPublicConfig: () => state.cloud,
-}));
+vi.mock(import("../../onboarding/welcomePage.logic"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    welcomeOffersPhone: (input) => state.cloud && actual.welcomeOffersPhone(input),
+  };
+});
 vi.mock(import("../../cloud/relayAccount"), async (original) => ({
   ...(await original()),
   useRelayAuth: (() => state.auth) as never,

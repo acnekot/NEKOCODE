@@ -40,7 +40,7 @@ const makeEnvironment = (path: Path.Path, overrides: Record<string, unknown> = {
     linuxDesktopEntryName: "dev.acnekot.NekoCode.desktop",
     linuxApplicationsDir: "/home/alice/.local/share/applications",
     desktopLauncherPath: Option.none(),
-    appImagePath: Option.some("/home/alice/Applications/T3-Code.AppImage"),
+    appImagePath: Option.some("/home/alice/Applications/nekocode.AppImage"),
     path,
     ...overrides,
   } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
@@ -191,7 +191,7 @@ describe("DesktopLinuxUrlHandler", () => {
     const entry = DesktopLinuxUrlHandler.renderUrlHandlerDesktopEntry({
       displayName: "nekocode (Nightly)",
       execTarget: '/home/al ice/Apps/T3 "100%" $HOME\\x.AppImage',
-      scheme: "t3code",
+      scheme: "nekocode",
       iconPath: "/home/al ice/icons/T3\\x.png",
     });
 
@@ -203,28 +203,32 @@ describe("DesktopLinuxUrlHandler", () => {
     );
     assert.include(entry, "NoDisplay=true");
     assert.notInclude(entry, "StartupWMClass=");
-    assert.include(entry, "MimeType=x-scheme-handler/t3code;");
+    assert.include(entry, "MimeType=x-scheme-handler/nekocode;");
     assert.include(entry, "Icon=/home/al ice/icons/T3\\\\x.png");
   });
 
   it.each([
-    { from: "T3-Code-0.1.8-x86_64.AppImage", to: "T3-Code-x86_64.AppImage", restored: true },
+    { from: "nekocode-0.1.8-x86_64.AppImage", to: "nekocode-x86_64.AppImage", restored: true },
     {
-      from: "T3-Code-0.1.9-nightly.20261110.4449-arm64.AppImage",
-      to: "T3-Code-Nightly-arm64.AppImage",
+      from: "nekocode-0.1.9-nightly.20261110.4449-arm64.AppImage",
+      to: "nekocode-Nightly-arm64.AppImage",
       restored: true,
     },
-    { from: "T3-Code-0.1.8-x86_64.AppImage", to: "T3-Code-0.1.9-x86_64.AppImage", restored: false },
-    { from: "t3code.AppImage", to: "T3-Code-x86_64.AppImage", restored: false },
-    { from: "T3-Code-x86_64.AppImage", to: "T3-Code-x86_64.AppImage", restored: false },
-    { from: "../T3-Code-0.1.8-x86_64.AppImage", to: "T3-Code-x86_64.AppImage", restored: false },
+    {
+      from: "nekocode-0.1.8-x86_64.AppImage",
+      to: "nekocode-0.1.9-x86_64.AppImage",
+      restored: false,
+    },
+    { from: "nekocode.AppImage", to: "nekocode-x86_64.AppImage", restored: false },
+    { from: "nekocode-x86_64.AppImage", to: "nekocode-x86_64.AppImage", restored: false },
+    { from: "../nekocode-0.1.8-x86_64.AppImage", to: "nekocode-x86_64.AppImage", restored: false },
   ])("finds the launch path an update from $from to $to removed", ({ from, to, restored }) => {
     for (const dir of ["/home/alice/Applications", '/home/al ice/My "100%" $Apps\\x']) {
       const previous = dir + "/" + from;
       const previousEntry = DesktopLinuxUrlHandler.renderUrlHandlerDesktopEntry({
         displayName: "nekocode (Beta)",
         execTarget: previous,
-        scheme: "t3code",
+        scheme: "nekocode",
       });
       assert.equal(
         DesktopLinuxUrlHandler.replacedVersionedAppImagePath({
@@ -252,9 +256,9 @@ describe("DesktopLinuxUrlHandler", () => {
         );
         assert.include(
           recorded.files[0]?.content,
-          "Exec=/home/alice/Applications/T3-Code.AppImage %U",
+          "Exec=/home/alice/Applications/nekocode.AppImage %U",
         );
-        assert.include(recorded.files[0]?.content, "MimeType=x-scheme-handler/t3code;");
+        assert.include(recorded.files[0]?.content, "MimeType=x-scheme-handler/nekocode;");
         assert.deepEqual(recorded.commands, [
           {
             command: "update-desktop-database",
@@ -262,7 +266,7 @@ describe("DesktopLinuxUrlHandler", () => {
           },
           {
             command: "xdg-mime",
-            args: ["default", "dev.acnekot.NekoCode.desktop", "x-scheme-handler/t3code"],
+            args: ["default", "dev.acnekot.NekoCode.desktop", "x-scheme-handler/nekocode"],
           },
         ]);
       });
@@ -280,7 +284,7 @@ describe("DesktopLinuxUrlHandler", () => {
         DesktopLinuxUrlHandler.renderUrlHandlerDesktopEntry({
           displayName: "nekocode (Alpha)",
           execTarget: process.execPath,
-          scheme: "t3code",
+          scheme: "nekocode",
           iconPath: "/home/alice/.local/share/icons/dev.acnekot.NekoCode.desktop.png",
         }),
       );
@@ -292,10 +296,10 @@ describe("DesktopLinuxUrlHandler", () => {
 
     return Effect.gen(function* () {
       yield* runRegister(recorded, {
-        environment: { desktopLauncherPath: Option.some("/opt/nekocode/t3code") },
+        environment: { desktopLauncherPath: Option.some("/opt/nekocode/nekocode") },
       });
 
-      assert.include(recorded.files[0]?.content, 'Exec="/opt/nekocode/t3code" %U');
+      assert.include(recorded.files[0]?.content, "Exec=/opt/nekocode/nekocode %U");
     });
   });
 
@@ -306,8 +310,8 @@ describe("DesktopLinuxUrlHandler", () => {
       yield* runRegister(recorded, {
         existingEntry: DesktopLinuxUrlHandler.renderUrlHandlerDesktopEntry({
           displayName: "nekocode (Alpha)",
-          execTarget: "/home/alice/Applications/T3-Code.AppImage",
-          scheme: "t3code",
+          execTarget: "/home/alice/Applications/nekocode.AppImage",
+          scheme: "nekocode",
           iconPath: "/home/alice/.local/share/icons/dev.acnekot.NekoCode.desktop.png",
         }),
       });
@@ -321,7 +325,7 @@ describe("DesktopLinuxUrlHandler", () => {
         },
         {
           command: "xdg-mime",
-          args: ["default", "dev.acnekot.NekoCode.desktop", "x-scheme-handler/t3code"],
+          args: ["default", "dev.acnekot.NekoCode.desktop", "x-scheme-handler/nekocode"],
         },
       ]);
     });
@@ -335,8 +339,8 @@ describe("DesktopLinuxUrlHandler", () => {
         iconSource: "/tmp/.mount_T3/resources/icon.png",
         existingEntry: DesktopLinuxUrlHandler.renderUrlHandlerDesktopEntry({
           displayName: "nekocode (Alpha)",
-          execTarget: "/home/alice/Applications/T3-Code.AppImage",
-          scheme: "t3code",
+          execTarget: "/home/alice/Applications/nekocode.AppImage",
+          scheme: "nekocode",
           iconPath,
         }),
       });

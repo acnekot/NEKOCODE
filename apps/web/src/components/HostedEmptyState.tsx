@@ -6,7 +6,6 @@ import { CheckIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { APP_DISPLAY_NAME, DESKTOP_DOWNLOAD_URL } from "~/branding";
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { isElectron } from "../env";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { useRelayEnvironmentDiscovery } from "../state/environments";
@@ -19,7 +18,6 @@ import { WorkspacePageHeader } from "./WorkspacePageHeader";
 
 /** Home screen for the hosted app before any computer is added. */
 export function HostedEmptyState() {
-  const cloudEnabled = hasCloudPublicConfig();
   const localEnvironmentOff = isLocalEnvironmentDisabled();
 
   return (
@@ -41,10 +39,8 @@ export function HostedEmptyState() {
             <EmptyDescription>
               {localEnvironmentOff ? (
                 <T>Turn it back on, or connect a different computer.</T>
-              ) : cloudEnabled ? (
-                <T>Your agents run on your computer.</T>
               ) : (
-                <T>Your agents run on your computer. Start nekocode there first.</T>
+                <T>Your agents run on your computer.</T>
               )}
             </EmptyDescription>
           </EmptyHeader>
@@ -55,7 +51,7 @@ export function HostedEmptyState() {
               </Button>
             ) : (
               <ol className="w-full space-y-4 text-left">
-                {cloudEnabled ? <T3ConnectSteps /> : <PairingSteps />}
+                <T3ConnectSteps />
               </ol>
             )}
           </EmptyContent>
@@ -116,21 +112,6 @@ function T3ConnectSteps() {
             />
           </div>
         ) : null}
-      </SetupStep>
-    </>
-  );
-}
-
-function PairingSteps() {
-  return (
-    <>
-      <SetupStep number={1}>
-        <RunOnComputer command="t3 pair" />
-      </SetupStep>
-      <SetupStep number={2}>
-        <Button render={<Link to="/settings/connections" />} size="sm">
-          <T>Add pairing link</T>
-        </Button>
       </SetupStep>
     </>
   );

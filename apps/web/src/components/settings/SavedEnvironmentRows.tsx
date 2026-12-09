@@ -56,7 +56,6 @@ import {
   resolveServerSelfUpdateCapability,
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useT3ConnectTurnOn } from "~/cloud/useT3ConnectTurnOn";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
 import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
@@ -680,7 +679,7 @@ function ConfiguredCloudLinkRow({
     managedTunnel: managedTunnelActive,
     publish: !publishAgentActivity,
   });
-  // `isSignedIn` is undefined until Clerk loads. Signed out, one row shows a
+  // `isSignedIn` is undefined until the relay account loads. Signed out, one row shows a
   // sign-in button instead of its switch; the onboarding dialog that opens after
   // a fresh sign-in offers both linking and publishing.
   const signedOut = isSignedIn === false;
@@ -916,7 +915,6 @@ export function CloudLinkRow({
   readonly connectDeviceApproval: ConnectDeviceApprovalControl | null;
 }) {
   const gt = useGT();
-  if (!hasCloudPublicConfig()) return null;
   if (!canReadRelay) {
     return (
       <SettingsRow
@@ -934,7 +932,7 @@ export function CloudLinkRow({
   );
 }
 
-function EmptyRemoteEnvironments({ cloudEnabled = true }: { readonly cloudEnabled?: boolean }) {
+function EmptyRemoteEnvironments() {
   const gt = useGT();
   return (
     <Empty className="min-h-52">
@@ -946,9 +944,7 @@ function EmptyRemoteEnvironments({ cloudEnabled = true }: { readonly cloudEnable
           <T>No saved remote environments</T>
         </EmptyTitle>
         <EmptyDescription>
-          {cloudEnabled
-            ? gt`Click “Add environment” to pair another environment, or connect one from Neko Connect.`
-            : gt`Click “Add environment” to pair another environment.`}
+          {gt`Click “Add environment” to pair another environment, or connect one from Neko Connect.`}
         </EmptyDescription>
       </EmptyHeader>
     </Empty>
@@ -973,13 +969,11 @@ export function CloudRemoteEnvironmentRows({
       />
     );
   }
-  return hasCloudPublicConfig() ? (
+  return (
     <CloudEnvironmentConnectRows
       primaryEnvironmentId={primaryEnvironmentId}
       savedEnvironments={savedEnvironments}
       empty={<EmptyRemoteEnvironments />}
     />
-  ) : savedEnvironments.length === 0 ? (
-    <EmptyRemoteEnvironments cloudEnabled={false} />
-  ) : null;
+  );
 }

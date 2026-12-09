@@ -202,7 +202,7 @@ export const relayDpopProofs = pgTable(
   ],
 );
 
-// Clerk account deletions: pending until a pass succeeds after every relay token issued before
+// Account deletions: pending until a pass succeeds after every relay token issued before
 // the request has expired, then kept as the record of what was deleted and when. Re-run after a
 // backup restore by clearing completed_at.
 export const relayAccountDeletions = pgTable(

@@ -143,14 +143,12 @@ export function codexNeedsSetup(
  */
 export function welcomeOffersPhone(input: {
   readonly isPrimary: boolean;
-  readonly cloud: boolean;
   // Relay read and write access, which sharing this computer through Neko Connect needs.
   readonly canShare: boolean;
   readonly policy: ManagedPolicySummary | undefined;
 }) {
   return (
     input.isPrimary &&
-    input.cloud &&
     input.canShare &&
     managedCapabilityDenial(input.policy, "remoteClients") === undefined &&
     managedCapabilityDenial(input.policy, "connect") === undefined

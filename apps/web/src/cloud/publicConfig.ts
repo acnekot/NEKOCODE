@@ -65,8 +65,3 @@ export function resolveRelayTracingConfig() {
       }
     : null;
 }
-
-/** Neko Connect needs no build-time setup: users name their relay when they sign in. */
-export function hasCloudPublicConfig(): boolean {
-  return true;
-}

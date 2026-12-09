@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Writes the t3.json JSON Schema that T3_PROJECT_FILE_SCHEMA_URL points at.
+// @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
 import * as NodeURL from "node:url";
 

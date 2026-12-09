@@ -1,17 +1,32 @@
 # Neko Connect
 
-Neko Connect uses Clerk for cloud identity. The relay manages environment links, bootstrap
-credentials, and managed tunnel allocations. Regular HTTP and WebSocket traffic goes directly from
-clients to the environment's tunnel hostname—the relay Worker is not in the data path.
+Neko Connect is a self-hosted relay ([`infra/relay`](../../infra/relay/README.md)) that owns its
+own accounts. There is no third-party identity provider and no hosted default: every client and the
+CLI ask the user for the relay's address when they sign in, and keep it with the session.
+
+The relay manages accounts, environment links, bootstrap credentials, and tunnel allocations.
+Regular HTTP and WebSocket traffic goes directly from clients to the environment's tunnel
+hostname; the relay is not in the data path.
 
 The one forwarded exception is automation webhooks
 ([`HookForwarder.ts`](../../infra/relay/src/hooks/HookForwarder.ts)), which give senders a stable
 URL while leaving token/signature verification to the environment and keeping bodies/tokens out of
-traces. Opt-in offline holding stores raw webhook requests in a per-link Durable Object
-([`HookInboxObject.ts`](../../infra/relay/src/hooks/HookInboxObject.ts)) rather than Queues or
-Postgres because held requests need per-link ordering, retry timing, and larger payload limits.
+traces. Opt-in offline holding stores raw webhook requests per link
+([`HookInboxStore.ts`](../../infra/relay/src/hooks/HookInboxStore.ts)) with per-link ordering,
+retry timing, and size caps, because the relay cannot check which requests are genuine.
 
-Deployment and Clerk configuration live in the [Connect setup runbook](../operations/02_connect-setup.md).
+## Accounts
+
+- **The relay is the identity provider.** Usernames and password hashes live in the relay's
+  Postgres ([`Accounts.ts`](../../infra/relay/src/accounts/Accounts.ts)). A sign-in returns a
+  short-lived access token and a rotating refresh token; clients send the access token wherever
+  they used to send a third-party session JWT, so the DPoP bootstrap below is unchanged.
+- **One relay per session.** A stored session carries its relay URL. Switching relays is a sign-out
+  followed by a sign-in, so tokens are never sent to a relay that did not issue them.
+- **Registration is the operator's choice.** `open`, `invite` (the default), or `closed`. The first
+  account becomes an administrator, and the relay refuses to remove or demote the last active one.
+- **Disabling or deleting an account revokes its sessions at once.** Deleting also revokes its
+  environment links, so no environment can mint credentials for it again.
 
 ## The relay is a trusted broker
 
@@ -28,29 +43,35 @@ Deployment and Clerk configuration live in the [Connect setup runbook](../operat
   compromised relay signing key. Enabling `requireConnectDeviceApproval` shifts trust from the relay
   to approved DPoP key thumbprints: untrusted keys mint credentials that cannot be spent until
   someone with `access:write` approves the key, and revoking a key revokes all of its sessions and
-  pending credentials. Approving admits a device already signed in to the owner's cloud account
+  pending credentials. Approving admits a device already signed in to the owner's relay account
   and returns no credential to the approver, so `access:write` alone is enough, as it is for
   turning the setting off.
 - **Key agreement is delegated; signatures are classical.** Connect has no key exchange of its
   own. Confidentiality is the TLS of each network hop: by default the connector starts cloudflared
   in its post-quantum mode, which refuses a classical handshake with the edge
   ([`ManagedEndpointRuntime.ts`](../../apps/server/src/cloud/ManagedEndpointRuntime.ts)), and
-  clients and the server's outbound requests use their platform's TLS. Signatures are classical.
-  Clients sign DPoP proofs with ES256, so replacing it needs every client and server version to
-  follow. Relay and environment JWTs are Ed25519 between the relay and the server
-  ([`relayJwt.ts`](../../packages/shared/src/relayJwt.ts)), so replacing it moves those two
-  together.
+  clients and the server's outbound requests use their platform's TLS. Clients sign DPoP proofs
+  with ES256; relay and environment JWTs are Ed25519
+  ([`relayJwt.ts`](../../packages/shared/src/relayJwt.ts)), so replacing either moves every party
+  that verifies it.
 - **Anti-hijack and anti-SSRF rules.** Managed tunnels expose only the server's own loopback HTTP
   origin (ignoring caller-supplied origins). The relay refuses to relink an active environment ID
   under a different key until unlinked, resolves endpoints only from its own managed allocations,
   and never follows redirects on health or mint requests.
 
+## Tunnels
+
+- Cloudflare named tunnels in the **operator's own** Cloudflare account are the primary path. The
+  relay holds the API token and creates one tunnel and DNS record per environment.
+- A WebSocket tunnel through the relay is the fallback for relays without Cloudflare. It puts the
+  relay in the data path, so it is only used when no Cloudflare tunnel can be allocated.
+
 ## Link, allocation, and tunnel lifetimes
 
-- CLI authorization, desired exposure, and a running connector have separate lifetimes: linking can
-  record intent while stopped, and logout revokes cloud credentials without uninstalling the
+- CLI sign-in, desired exposure, and a running connector have separate lifetimes: linking can
+  record intent while stopped, and signing out revokes relay credentials without uninstalling the
   background service.
-- Normal CLI shutdown releases its paid tunnel while keeping the hostname reservation and allocation
+- Normal CLI shutdown releases its tunnel while keeping the hostname reservation and allocation
   record (so the environment shows offline rather than unauthorized). Client-installed links and
   update handoffs retain the tunnel across shutdown so updates do not pay DNS/routing propagation
   delay.
@@ -60,19 +81,3 @@ Deployment and Clerk configuration live in the [Connect setup runbook](../operat
   ([`ManagedEndpointProvider.ts`](../../infra/relay/src/environments/ManagedEndpointProvider.ts)).
 - Idle tunnel reclamation deletes only tunnels whose host has registered recovery (and never
   unallocated orphans) so hosts that cannot self-heal are left alone.
-
-## T3 Chat plan cap link
-
-T3 Chat uses WorkOS rather than Clerk, so accounts link by user consent via a shared secret. T3 Chat
-owns the link and plan state; the relay stores no copy and queries T3 Chat only when an account hits
-its default cap for a new environment, failing closed to the default cap without disrupting existing
-slots.
-
-## OAuth traps
-
-- Interactive clients use Clerk session-template JWTs; the headless CLI uses a public PKCE OAuth
-  client with no secret. The relay must accept both.
-- Loopback CLI login starts on the hosted `/connect` page so sign-in finishes before Clerk's
-  authorize endpoint (going straight to authorize drops parameters across sign-in redirects).
-- SSH and headless sessions use Clerk's OAuth device authorization grant directly against Clerk's
-  token endpoint, which must stay enabled on the CLI OAuth application.

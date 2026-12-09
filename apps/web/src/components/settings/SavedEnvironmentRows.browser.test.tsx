@@ -51,10 +51,6 @@ vi.mock(import("~/cloud/linkEnvironment"), async (original) => {
       ),
   };
 });
-vi.mock(import("~/cloud/publicConfig"), async (original) => ({
-  ...(await original()),
-  hasCloudPublicConfig: () => true,
-}));
 vi.mock(import("~/state/session"), async (original) => ({
   ...(await original()),
   readEnvironmentScope: () => true,

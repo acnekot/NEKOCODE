@@ -16,27 +16,26 @@ import { relayProtectedErrorText } from "./errorPresentation.ts";
 
 const DEFAULT_STALE_TIME_MS = 15_000;
 const DEFAULT_IDLE_TTL_MS = 5 * 60_000;
-const CLERK_TOKEN_EXPIRY_SKEW_MS = 5_000;
-// Clerk retries a failed token request itself, but waits 3 s before the first
-// retry and longer before each next one. A fresh request usually answers at
-// once, so a slow read is replaced instead of waited out.
-const CLERK_TOKEN_READ_TIMEOUT_MS = 4_000;
-const CLERK_TOKEN_READ_ATTEMPTS = 3;
+const ACCOUNT_TOKEN_EXPIRY_SKEW_MS = 5_000;
+// A token read can stall behind a slow refresh. A fresh request usually answers
+// at once, so a slow read is replaced instead of waited out.
+const ACCOUNT_TOKEN_READ_TIMEOUT_MS = 4_000;
+const ACCOUNT_TOKEN_READ_ATTEMPTS = 3;
 const isManagedRelayRequestFailedError = Schema.is(ManagedRelay.ManagedRelayRequestFailedError);
 
 export interface ManagedRelaySession {
   readonly accountId: string;
-  readonly readClerkToken: () => Effect.Effect<string | null, ManagedRelaySessionError>;
+  readonly readAccountToken: () => Effect.Effect<string | null, ManagedRelaySessionError>;
 }
 
 export interface ManagedRelaySessionInput {
   readonly accountId: string;
-  readonly readClerkToken: () => Promise<string | null>;
+  readonly readAccountToken: () => Promise<string | null>;
 }
 
 interface ManagedRelaySessionControl {
-  readonly updateReadClerkToken: (
-    readClerkToken: ManagedRelaySessionInput["readClerkToken"],
+  readonly updateReadAccountToken: (
+    readAccountToken: ManagedRelaySessionInput["readAccountToken"],
   ) => void;
 }
 
@@ -51,7 +50,7 @@ export interface ManagedRelaySnapshotState<A> {
 
 export interface ManagedRelayQueryEvent {
   readonly operation: "environments" | "devices" | "t3chat-link";
-  readonly stage: "clerk-token" | "relay-request";
+  readonly stage: "account-token" | "relay-request";
   readonly phase: "start" | "success" | "failure";
   readonly accountId: string;
   readonly environmentId?: string;
@@ -81,21 +80,21 @@ export function createManagedRelaySession(input: ManagedRelaySessionInput): Mana
     readonly operation: Promise<string | null>;
     readonly startedAtMillis: number;
   } | null = null;
-  let readClerkToken = input.readClerkToken;
+  let readAccountToken = input.readAccountToken;
   let tokenProviderGeneration = 0;
 
-  const readCachedClerkToken = async (nowMillis: number): Promise<string | null> => {
-    if (cachedToken && cachedToken.expiresAtMillis > nowMillis + CLERK_TOKEN_EXPIRY_SKEW_MS) {
+  const readCachedAccountToken = async (nowMillis: number): Promise<string | null> => {
+    if (cachedToken && cachedToken.expiresAtMillis > nowMillis + ACCOUNT_TOKEN_EXPIRY_SKEW_MS) {
       return cachedToken.token;
     }
     // A read that outlived its timeout is left running, since it still fills
     // the cache, but later readers start a fresh one instead of joining it.
-    if (pendingToken && nowMillis - pendingToken.startedAtMillis < CLERK_TOKEN_READ_TIMEOUT_MS) {
+    if (pendingToken && nowMillis - pendingToken.startedAtMillis < ACCOUNT_TOKEN_READ_TIMEOUT_MS) {
       return await pendingToken.operation;
     }
 
     const operationGeneration = tokenProviderGeneration;
-    const operation = readClerkToken().then((token) => {
+    const operation = readAccountToken().then((token) => {
       if (operationGeneration !== tokenProviderGeneration) {
         return token;
       }
@@ -128,17 +127,17 @@ export function createManagedRelaySession(input: ManagedRelaySessionInput): Mana
 
   const session: ManagedRelaySession = {
     accountId: input.accountId,
-    readClerkToken: Effect.fn("clientRuntime.managedRelaySession.readClerkToken")(function* () {
-      for (let attempt = 0; attempt < CLERK_TOKEN_READ_ATTEMPTS; attempt += 1) {
+    readAccountToken: Effect.fn("clientRuntime.managedRelaySession.readAccountToken")(function* () {
+      for (let attempt = 0; attempt < ACCOUNT_TOKEN_READ_ATTEMPTS; attempt += 1) {
         const nowMillis = yield* Clock.currentTimeMillis;
         const token = yield* Effect.tryPromise({
-          try: () => readCachedClerkToken(nowMillis),
+          try: () => readCachedAccountToken(nowMillis),
           catch: (cause) =>
             new ManagedRelaySessionError({
               ...translatableMessage(msg("Could not obtain the Neko Connect session token.")),
               cause,
             }),
-        }).pipe(Effect.timeoutOption(CLERK_TOKEN_READ_TIMEOUT_MS));
+        }).pipe(Effect.timeoutOption(ACCOUNT_TOKEN_READ_TIMEOUT_MS));
         if (Option.isSome(token)) return token.value;
       }
       return yield* new ManagedRelaySessionError(
@@ -147,8 +146,8 @@ export function createManagedRelaySession(input: ManagedRelaySessionInput): Mana
     }),
   };
   managedRelaySessionControls.set(session, {
-    updateReadClerkToken: (nextReadClerkToken) => {
-      readClerkToken = nextReadClerkToken;
+    updateReadAccountToken: (nextReadAccountToken) => {
+      readAccountToken = nextReadAccountToken;
       tokenProviderGeneration += 1;
       pendingToken = null;
     },
@@ -170,9 +169,9 @@ export function setManagedRelaySession(
   if (current?.accountId === input.accountId) {
     const control = managedRelaySessionControls.get(current);
     if (control) {
-      // Clerk can replace its token reader during routine same-account refreshes.
+      // The account store can replace its token reader during routine same-account refreshes.
       // Keep the session stable so those refreshes do not invalidate queries or reconnect leases.
-      control.updateReadClerkToken(input.readClerkToken);
+      control.updateReadAccountToken(input.readAccountToken);
       return;
     }
   }
@@ -189,10 +188,10 @@ export function managedRelayAccountChanges(
   );
 }
 
-function readSessionClerkToken(
+function readSessionAccountToken(
   session: ManagedRelaySession,
 ): Effect.Effect<string, ManagedRelaySessionError> {
-  return session.readClerkToken().pipe(
+  return session.readAccountToken().pipe(
     Effect.filterOrFail(
       (token): token is string => Boolean(token),
       () =>
@@ -209,7 +208,7 @@ const SIGN_IN_BEFORE = {
   "unlink-t3chat": msg("Sign in to Neko Connect before unlinking T3 Chat."),
 };
 
-function requireSessionClerkToken(
+function requireSessionAccountToken(
   registry: AtomRegistry.AtomRegistry,
   accountId: string,
   action: "deregister" | "link-t3chat" | "unlink-t3chat",
@@ -218,7 +217,7 @@ function requireSessionClerkToken(
   if (!session || session.accountId !== accountId) {
     return Effect.fail(new ManagedRelaySessionError(translatableMessage(SIGN_IN_BEFORE[action])));
   }
-  return readSessionClerkToken(session);
+  return readSessionAccountToken(session);
 }
 
 export const deregisterManagedRelayEnvironment = Effect.fn(
@@ -227,12 +226,12 @@ export const deregisterManagedRelayEnvironment = Effect.fn(
   registry: AtomRegistry.AtomRegistry,
   input: { readonly accountId: string; readonly environmentId: EnvironmentId },
 ) {
-  const clerkToken = yield* requireSessionClerkToken(registry, input.accountId, "deregister");
+  const accountToken = yield* requireSessionAccountToken(registry, input.accountId, "deregister");
   const relay = yield* ManagedRelay.ManagedRelayClient;
-  yield* relay.unlinkEnvironment({ clerkToken, environmentId: input.environmentId });
+  yield* relay.unlinkEnvironment({ accountToken, environmentId: input.environmentId });
 });
 
-function requireClerkToken(
+function requireAccountToken(
   get: Atom.AtomContext,
   accountId: string,
 ): Effect.Effect<string, ManagedRelaySessionError> {
@@ -244,7 +243,7 @@ function requireClerkToken(
       ),
     );
   }
-  return readSessionClerkToken(session);
+  return readSessionAccountToken(session);
 }
 
 function describeManagedRelayFailure(cause: Cause.Cause<unknown>): {
@@ -329,14 +328,14 @@ export function createManagedRelayQueryManager(
       .atom((get) =>
         Effect.gen(function* () {
           const base = { operation: "environments" as const, accountId };
-          const clerkToken = yield* observe(
-            { ...base, stage: "clerk-token" },
-            requireClerkToken(get, accountId),
+          const accountToken = yield* observe(
+            { ...base, stage: "account-token" },
+            requireAccountToken(get, accountId),
           );
           const relay = yield* ManagedRelay.ManagedRelayClient;
           return yield* observe(
             { ...base, stage: "relay-request" },
-            relay.listEnvironments({ clerkToken }),
+            relay.listEnvironments({ accountToken }),
           );
         }).pipe(logListingFailure("environment")),
       )
@@ -352,14 +351,14 @@ export function createManagedRelayQueryManager(
       .atom((get) =>
         Effect.gen(function* () {
           const base = { operation: "devices" as const, accountId };
-          const clerkToken = yield* observe(
-            { ...base, stage: "clerk-token" },
-            requireClerkToken(get, accountId),
+          const accountToken = yield* observe(
+            { ...base, stage: "account-token" },
+            requireAccountToken(get, accountId),
           );
           const relay = yield* ManagedRelay.ManagedRelayClient;
           return yield* observe(
             { ...base, stage: "relay-request" },
-            relay.listDevices({ clerkToken }),
+            relay.listDevices({ accountToken }),
           );
         }).pipe(logListingFailure("device")),
       )
@@ -375,14 +374,14 @@ export function createManagedRelayQueryManager(
       .atom((get) =>
         Effect.gen(function* () {
           const base = { operation: "t3chat-link" as const, accountId };
-          const clerkToken = yield* observe(
-            { ...base, stage: "clerk-token" },
-            requireClerkToken(get, accountId),
+          const accountToken = yield* observe(
+            { ...base, stage: "account-token" },
+            requireAccountToken(get, accountId),
           );
           const relay = yield* ManagedRelay.ManagedRelayClient;
           return yield* observe(
             { ...base, stage: "relay-request" },
-            relay.getT3ChatLink({ clerkToken }),
+            relay.getT3ChatLink({ accountToken }),
           );
         }),
       )

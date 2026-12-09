@@ -99,7 +99,7 @@ describe("planCloudAccountStep", () => {
 });
 
 describe("createCloudAccountService", () => {
-  it("activates once per account however often Clerk emits", async () => {
+  it("activates once per account however often the account store emits", async () => {
     const { service, log, nextActivation } = makeService();
     const { source, emit } = makeSource();
     service.attach(source);
@@ -155,7 +155,7 @@ describe("createCloudAccountService", () => {
     expect(log).toEqual(["signOutTransition", "deactivate", "cleanUp:a:true"]);
   });
 
-  it("waits for Clerk's API to confirm a signed-out launch before cleaning up", async () => {
+  it("waits for the relay to confirm a signed-out launch before cleaning up", async () => {
     const { service, log, nextActivation, nextCleanUp } = makeService();
     const { source, emit } = makeSource();
     service.attach(source);
@@ -243,7 +243,7 @@ describe("createCloudAccountService", () => {
     ]);
   });
 
-  it("detaches from a replaced Clerk instance", () => {
+  it("detaches from a replaced account store", () => {
     const { service, log } = makeService();
     const first = makeSource();
     const second = makeSource();

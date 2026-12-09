@@ -248,15 +248,12 @@ describe("welcomeOffersPhone", () => {
     const offers = (input: Partial<Parameters<typeof welcomeOffersPhone>[0]>) =>
       welcomeOffersPhone({
         isPrimary: true,
-        cloud: true,
         canShare: true,
         policy: undefined,
         ...input,
       });
 
     expect(offers({})).toBe(true);
-    // There is no pairing-code fallback; without Neko Connect the page leaves the phone out.
-    expect(offers({ cloud: false })).toBe(false);
     expect(offers({ canShare: false })).toBe(false);
     expect(offers({ policy: policy({ connect: false }) })).toBe(false);
     expect(offers({ policy: policy({ clients: ["desktop"] }) })).toBe(false);

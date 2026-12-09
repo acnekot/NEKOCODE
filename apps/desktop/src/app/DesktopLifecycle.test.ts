@@ -260,16 +260,16 @@ describe("DesktopLifecycle", () => {
         return yield* Deferred.await(relaunched);
       }).pipe(
         Effect.provide(layer),
-        Effect.provideService(HostProcess.ExecutablePath, "/opt/nekocode/t3code"),
+        Effect.provideService(HostProcess.ExecutablePath, "/opt/nekocode/nekocode"),
         Effect.provideService(HostProcess.Arguments, [
-          "/opt/nekocode/t3code",
+          "/opt/nekocode/nekocode",
           "--no-sandbox",
-          "T3CODE://pair?token=spent",
+          "NEKOCODE://pair?token=spent",
           "nekocode://new?prompt=hello",
         ]),
       );
 
-      assert.deepEqual(options, { execPath: "/opt/nekocode/t3code", args: ["--no-sandbox"] });
+      assert.deepEqual(options, { execPath: "/opt/nekocode/nekocode", args: ["--no-sandbox"] });
     }),
   );
 

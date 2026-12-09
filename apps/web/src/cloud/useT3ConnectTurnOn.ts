@@ -8,7 +8,6 @@ import {
 import { useManagedPolicy } from "../state/managedPolicy";
 import { useEnvironmentCanConfigureRelay, useEnvironmentScope } from "../state/session";
 import { useCloudLinkState } from "./cloudLinkState";
-import { hasCloudPublicConfig } from "./publicConfig";
 import { resolveT3ConnectTurnOn } from "./t3ConnectState";
 
 /** Whether this client can turn on Neko Connect for `environmentId`, and if not, why. */
@@ -21,7 +20,6 @@ export function useT3ConnectTurnOn(environmentId: EnvironmentId | null) {
   return resolveT3ConnectTurnOn({
     // Unknown while loading and on older servers, which keep today's switch in Settings.
     linkableHere: linkState?.linkableHere ?? true,
-    cloudConfigured: hasCloudPublicConfig(),
     canReadRelay,
     canWriteRelay: canWriteRelay && canConfigureRelay,
     connectDenial,

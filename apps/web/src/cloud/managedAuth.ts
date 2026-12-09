@@ -27,7 +27,7 @@ export function activateManagedRelayAuthentication(
 ): void {
   setManagedRelaySession(appAtomRegistry, {
     accountId,
-    readClerkToken: readAccessToken,
+    readAccountToken: readAccessToken,
   });
 }
 

@@ -271,7 +271,7 @@ describe("web cloud link environment client", () => {
       const error = yield* withServices(
         unlinkEnvironmentFromCloud({
           target: { environmentId: EnvironmentId.make(TARGET.environmentId) },
-          clerkToken: "clerk-token",
+          accountToken: "account-token",
         }),
       ).pipe(Effect.flip);
 

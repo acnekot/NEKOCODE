@@ -70,13 +70,12 @@ export type T3ConnectTurnOn =
  */
 export function resolveT3ConnectTurnOn(input: {
   readonly linkableHere: boolean;
-  readonly cloudConfigured: boolean;
   readonly canReadRelay: boolean;
   readonly canWriteRelay: boolean;
   readonly connectDenial: string | undefined;
 }): T3ConnectTurnOn {
   if (input.connectDenial !== undefined) return { kind: "policy", reason: input.connectDenial };
-  return input.linkableHere && input.cloudConfigured && input.canReadRelay && input.canWriteRelay
+  return input.linkableHere && input.canReadRelay && input.canWriteRelay
     ? { kind: "here" }
     : { kind: "on-host" };
 }
