@@ -83,11 +83,15 @@ export function RemoteHandoffCard(props: { machine: string; latencyMs: number })
 `;
 
 const PROJECT_FAVICONS = {
-  t3code: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="228" fill="#f2f2f2"/>
-  <g fill="none" stroke="#111" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"><path d="M262 452 L240 228 L408 330 Q512 300 616 330 L784 228 L762 452 Q800 530 788 600 Q760 800 512 806 Q264 800 236 600 Q224 530 262 452 Z"/><path d="M352 500 L436 548 L352 596"/></g>
-  <rect x="560" y="572" width="120" height="48" rx="24" fill="#111"/>
-</svg>`,
+  t3code: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><clipPath id="r"><rect width="1024" height="1024" rx="230.4"/></clipPath>
+<filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="24"/></filter></defs>
+<g clip-path="url(#r)">
+<g id="bg" inkscape:groupmode="layer" inkscape:label="1 背景"><rect width="1024" height="1024" fill="#E8E5DD"/></g>
+<g id="shadow" inkscape:groupmode="layer" inkscape:label="2 阴影" transform="translate(20,40)" opacity="0.36" filter="url(#blur)"><polygon points="371.4,383.3 568.7,574.5 755.7,574.5 953.8,383.3 962.5,3173.4 351.1,3173.4" fill="#000"/></g>
+<g id="cat" inkscape:groupmode="layer" inkscape:label="3 猫身"><polygon points="371.4,383.3 568.7,574.5 755.7,574.5 953.8,383.3 962.5,3173.4 351.1,3173.4" fill="#121317"/></g>
+<g id="eyes" inkscape:groupmode="layer" inkscape:label="4 眼睛"><polygon points="497.9,712.8 568.2,712.8 567.8,806.4 497.4,806.4" fill="#FFFFFF"/><polygon points="755.6,712.8 825.9,712.8 826.0,806.4 755.6,806.4" fill="#FFFFFF"/></g>
+</g></svg>`,
   react: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="15" fill="#20232a"/>
   <g fill="none" stroke="#61dafb" stroke-width="2.8"><ellipse cx="32" cy="32" rx="25" ry="9"/><ellipse cx="32" cy="32" rx="25" ry="9" transform="rotate(60 32 32)"/><ellipse cx="32" cy="32" rx="25" ry="9" transform="rotate(120 32 32)"/></g>
