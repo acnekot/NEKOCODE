@@ -1,7 +1,8 @@
 name: Release
 
 # Push a tag like v0.1.0 to build every client and publish one GitHub release.
-# Run it by hand to build without publishing (artifacts stay on the run).
+# Run it by hand to build without publishing (artifacts stay on the run), or tick "publish" to
+# rebuild a release whose tag run failed.
 on:
   push:
     tags:
@@ -12,6 +13,11 @@ on:
         description: "Version for the builds, for example 0.1.0"
         required: true
         type: string
+      publish:
+        description: "Upload the builds to the release for this version, creating it if needed"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -32,13 +38,14 @@ jobs:
       - id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
         run: |
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             version="${GITHUB_REF_NAME#v}"
             publish=true
           else
             version="${INPUT_VERSION#v}"
-            publish=false
+            publish="${INPUT_PUBLISH:-false}"
           fi
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Version must look like 1.2.3 or 1.2.3-beta.1; got '$version'."
@@ -68,8 +75,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
+      # ubuntu-24.04 runners ship the Android SDK with ANDROID_HOME set and licenses accepted.
       - name: Install dependencies
         run: vp install
 
@@ -326,6 +332,7 @@ jobs:
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
           gh release create "$TAG" assets/* \
             --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
             --title "nekocode $TAG" \
             --generate-notes \
             "${prerelease[@]}"
