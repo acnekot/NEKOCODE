@@ -14,7 +14,7 @@
 
 - **品牌**：名称、图标、域名全部替换为 nekocode。
 - **隐私**：不向任何第三方发送使用数据。
-- **远程连接**：中继服务器自己部署，账号系统自己管，服务器地址由用户填写（开发中）。
+- **远程连接**：中继服务器自己部署，账号系统自己管，服务器地址由用户填写，部署见 [infra/relay](./infra/relay/README.md)。
   - 主线路：你自己的 Cloudflare 账号下的命名隧道。
   - 备用线路：Cloudflare 连不上时，经你的中继服务器走 WebSocket 隧道。
 - **客户端**：桌面版、网页版、安卓 APK。
@@ -25,7 +25,10 @@ Claude Code、Codex、Cursor、OpenCode、Grok Build、Antigravity、Kiro、Pi�
 
 ## 安装
 
-从 [Releases](https://github.com/acnekot/nekocode/releases/latest) 下载桌面版。
+从 [Releases](https://github.com/acnekot/nekocode/releases/latest) 下载：
+
+- 桌面版：Windows `.exe`、macOS `.dmg`（Apple 芯片）、Linux `.AppImage`。安装包未签名，macOS 首次打开需要在「系统设置 → 隐私与安全性」里点「仍要打开」，Windows 会弹一次 SmartScreen 提示。
+- 安卓：`nekocode-<版本>-android.apk`，下载后直接安装，需要允许「安装未知应用」。
 
 命令行版（目前命令名仍是 `t3`）：
 

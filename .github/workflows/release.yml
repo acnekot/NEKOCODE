@@ -134,6 +134,86 @@ jobs:
           path: out/*.apk
           if-no-files-found: error
 
+  cli:
+    name: CLI (${{ matrix.platform }} ${{ matrix.arch }})
+    needs: meta
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            arch: x64
+            runner: ubuntu-24.04
+            rust_target: x86_64-unknown-linux-gnu
+            resource_key: linux-x64
+          - platform: linux
+            arch: arm64
+            runner: ubuntu-24.04-arm
+            rust_target: aarch64-unknown-linux-gnu
+            resource_key: linux-arm64
+          - platform: mac
+            arch: arm64
+            runner: macos-15
+            rust_target: aarch64-apple-darwin
+            resource_key: darwin-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      # vp manages Node.js and pnpm; the build scripts call it directly.
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Install Linux build packages
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsecret-1-dev pkg-config patchelf
+
+      - name: Install dependencies
+        run: vp install
+
+      - name: Build the server and web client
+        run: vp run --filter t3 build
+
+      - name: Build the resource monitor
+        run: |
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "${{ matrix.rust_target }}"
+          dir="$RUNNER_TEMP/cli-resource-monitor/${{ matrix.resource_key }}"
+          mkdir -p "$dir"
+          cp "native/resource-monitor/target/${{ matrix.rust_target }}/release/t3-resource-monitor" "$dir/"
+
+      - name: Build the executable
+        run: node apps/server/scripts/cli.ts build-exe --verbose
+
+      # macOS archives are signed ad hoc; install.sh users are not prompted by Gatekeeper.
+      - name: Build the archive
+        run: >-
+          node scripts/build-cli-archive.ts
+          --platform ${{ matrix.platform }}
+          --arch ${{ matrix.arch }}
+          --version ${{ needs.meta.outputs.version }}
+          --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor"
+          --output-dir release-cli
+
+      - name: Smoke-test the archive
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ needs.meta.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.platform }}-${{ matrix.arch }}
+          path: release-cli/*.tar.gz
+          if-no-files-found: error
+
   desktop:
     name: Desktop (${{ matrix.platform }} ${{ matrix.arch }})
     needs: meta
@@ -210,7 +290,7 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [meta, android, desktop]
+    needs: [meta, android, cli, desktop]
     if: needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -220,6 +300,11 @@ jobs:
         with:
           path: assets
           merge-multiple: true
+
+      # scripts/install.sh verifies the CLI archive against this file.
+      - name: Write checksums
+        working-directory: assets
+        run: sha256sum t3-*.tar.gz > SHA256SUMS && cat SHA256SUMS
 
       - name: Create the release
         env:
