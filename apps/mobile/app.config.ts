@@ -23,6 +23,11 @@ const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 // points at a host that never resolves (RFC 6761) instead of Expo's own ingest.
 const observeEndpointUrl = "https://observe.invalid";
 
+const easProjectId = repoEnv.EAS_PROJECT_ID?.trim() || undefined;
+// Sideloaded APKs only install over an older build when this grows; CI passes the run number.
+const androidVersionCode =
+  Number.parseInt(repoEnv.T3CODE_ANDROID_VERSION_CODE ?? "", 10) || undefined;
+
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
 const androidAdaptiveForeground = "./assets/android-icon-foreground.png";
 const androidAdaptiveForegroundLight = "./assets/android-icon-foreground-light.png";
@@ -248,9 +253,10 @@ const config: ExpoConfig = {
   orientation: "portrait",
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
+  // OTA updates come only from the operator's own EAS project; without one the app runs its bundle.
   updates: {
-    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
-    url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+    enabled: Boolean(easProjectId) && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+    ...(easProjectId ? { url: `https://u.expo.dev/${easProjectId}` } : {}),
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
   },
@@ -298,6 +304,7 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.appIcon,
     package: variant.androidPackage,
+    ...(androidVersionCode ? { versionCode: androidVersionCode } : {}),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),
