@@ -1,7 +1,8 @@
 # Build from the repository root: docker build -f infra/relay/Dockerfile .
 FROM node:26.13.1-slim AS deps
 WORKDIR /repo
-RUN corepack enable
+# Node 26 no longer ships corepack.
+RUN npm install -g pnpm@12.14.0
 COPY . .
 # Only the relay and the workspace packages it imports; scripts belong to the desktop and mobile apps.
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter t3code-relay...
