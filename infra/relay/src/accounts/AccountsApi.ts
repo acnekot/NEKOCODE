@@ -19,7 +19,8 @@ const relayInfo = Effect.gen(function* () {
   return {
     registrationMode: yield* accounts.registrationMode,
     initialized: yield* accounts.isInitialized,
-    cloudflareTunnels: config.managedEndpointBaseDomain !== undefined,
+    cloudflareTunnels:
+      config.managedEndpointBaseDomain !== undefined && !config.fallbackTunnelEnabled,
     fallbackTunnel: config.fallbackTunnelEnabled,
   };
 });

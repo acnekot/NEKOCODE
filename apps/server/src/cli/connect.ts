@@ -104,18 +104,37 @@ const promptText = (message: string, initial?: string) =>
 const RelayInfoResponse = Schema.Struct({
   registrationMode: Schema.String,
   initialized: Schema.Boolean,
+  cloudflareTunnels: Schema.optionalKey(Schema.Boolean),
+  fallbackTunnel: Schema.optionalKey(Schema.Boolean),
+});
+
+const fetchRelayInfo = Effect.fn("cloud.cli.relay_info")(function* (relayUrl: string) {
+  const httpClient = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
+  return yield* httpClient
+    .get(`${relayUrl}/v1/accounts/info`)
+    .pipe(
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(RelayInfoResponse)),
+      Effect.timeout(Duration.seconds(10)),
+      Effect.option,
+    );
 });
 
 /** Whether the relay has no account yet; the first one to register becomes its administrator. */
-const relayNeedsFirstAccount = Effect.fn("cloud.cli.relay_needs_first_account")(function* (
-  relayUrl: string,
-) {
-  const httpClient = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
-  return yield* httpClient.get(`${relayUrl}/v1/accounts/info`).pipe(
-    Effect.flatMap(HttpClientResponse.schemaBodyJson(RelayInfoResponse)),
-    Effect.timeout(Duration.seconds(10)),
-    Effect.map((info) => !info.initialized),
-    Effect.orElseSucceed(() => false),
+const relayNeedsFirstAccount = (relayUrl: string) =>
+  fetchRelayInfo(relayUrl).pipe(
+    Effect.map((info) => Option.isSome(info) && !info.value.initialized),
+  );
+
+/** cloudflared is only needed when the relay hands out Cloudflare tunnels; unknown relays assume it is. */
+const relayNeedsCloudflared = Effect.fn("cloud.cli.relay_needs_cloudflared")(function* () {
+  const tokens = yield* CliTokenManager.CloudCliTokenManager;
+  const stored = yield* tokens.peek.pipe(Effect.orElseSucceed(() => Option.none()));
+  if (Option.isNone(stored)) return true;
+  const info = yield* fetchRelayInfo(stored.value.relayUrl);
+  return !(
+    Option.isSome(info) &&
+    info.value.cloudflareTunnels === false &&
+    info.value.fallbackTunnel === true
   );
 });
 
@@ -674,7 +693,8 @@ const linkEnvironmentForConnect = Effect.fn("cloud.cli.link_environment")(functi
   readonly installRelayClient?: boolean;
 }) {
   const publishOnly = options.publishOnly ?? false;
-  if (!publishOnly) {
+  const identity = yield* authorizeCli(options.login);
+  if (!publishOnly && (yield* relayNeedsCloudflared())) {
     const relayClient = yield* RelayClient.RelayClient;
     const installed = yield* acquireRelayClientForLink(
       relayClient,
@@ -695,7 +715,6 @@ const linkEnvironmentForConnect = Effect.fn("cloud.cli.link_environment")(functi
     }
   }
 
-  const identity = yield* authorizeCli(options.login);
   yield* CliState.setCliDesiredCloudLink(true, publishOnly ? "publish_only" : "managed");
   if (yield* CliState.dropRevokedCloudLink) {
     yield* Console.log("Replacing the link Neko Connect revoked.");

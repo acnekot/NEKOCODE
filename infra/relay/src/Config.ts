@@ -62,7 +62,7 @@ export class RelayConfiguration extends Context.Service<
     readonly managedEndpointCleanupMode?: ManagedEndpointCleanupMode;
     readonly legacyManagedEndpointCleanupMode?: ManagedEndpointCleanupMode;
     readonly legacyTunnelGraceMinutes?: number;
-    /** Hosts may carry traffic over the relay's own WebSocket tunnel when Cloudflare is unavailable. */
+    /** Managed endpoints run over the relay's own WebSocket tunnel because Cloudflare is not configured. */
     readonly fallbackTunnelEnabled: boolean;
     /** Cloudflare tunnels per account unless an administrator sets a per-user override. */
     readonly defaultManagedTunnelLimit: number;

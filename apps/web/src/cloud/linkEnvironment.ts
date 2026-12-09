@@ -1,3 +1,4 @@
+import { fetchRelayAccountInfo } from "@t3tools/client-runtime/relay";
 import * as Effect from "effect/Effect";
 import { msg, type Msg } from "gt-react";
 import * as Option from "effect/Option";
@@ -33,6 +34,15 @@ import {
   reportRelayClientInstallProgress,
   requestRelayClientInstallConfirmation,
 } from "./relayClientInstallDialog";
+
+/** cloudflared is only needed when the relay hands out Cloudflare tunnels; unknown relays assume it is. */
+const relayUsesCloudflare = (url: string) =>
+  Effect.promise(() =>
+    fetchRelayAccountInfo(url).then(
+      (info) => info.cloudflareTunnels || !info.fallbackTunnel,
+      () => true,
+    ),
+  );
 
 function relayUrl(): string | null {
   return relayAccountStore.getRelayUrl();
@@ -407,7 +417,7 @@ export const linkEnvironmentToCloud: (input: {
   const relayClient = yield* ManagedRelay.ManagedRelayClient;
   // The environment only signs a proof for the loopback origin this request reaches it on.
   const endpoint = yield* preparedEndpoint(input.target);
-  if (managedTunnelsEnabled) {
+  if (managedTunnelsEnabled && (yield* relayUsesCloudflare(configuredRelayUrl))) {
     yield* ensureRelayClientAvailable(input.target.environmentId);
   }
 

@@ -196,7 +196,7 @@ const program = Effect.gen(function* () {
     managedEndpointBaseDomain: tunnelsEnabled ? settings.tunnelDomain : undefined,
     managedEndpointNamespace: tunnelsEnabled ? settings.tunnelNamespace : undefined,
     managedEndpointCleanupMode: settings.cleanupMode,
-    fallbackTunnelEnabled: settings.fallbackTunnel,
+    fallbackTunnelEnabled: relayTunnel,
     defaultManagedTunnelLimit: settings.defaultTunnelLimit,
   });
 

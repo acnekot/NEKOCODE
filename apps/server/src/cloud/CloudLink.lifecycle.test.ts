@@ -238,10 +238,10 @@ describe("releaseManagedTunnelOnShutdown", () => {
         Effect.provideService(
           CliTokenManager.CloudCliTokenManager,
           CliTokenManager.CloudCliTokenManager.of({
-            get: unusedSecretStoreOperation(),
             getExisting: harness.getExisting ?? Effect.succeedSome(cliToken),
+            peek: unusedSecretStoreOperation(),
             hasCredential: unusedSecretStoreOperation(),
-            store: () => unusedSecretStoreOperation(),
+            login: () => unusedSecretStoreOperation(),
             clear: unusedSecretStoreOperation(),
           }),
         ),
