@@ -2,19 +2,18 @@
 
 Two workflows build everything nekocode ships:
 
-- `.github/workflows/release.yml` builds the Android APK, the `t3` CLI archives, and the desktop installers. Pushing a `vX.Y.Z` tag (or `vX.Y.Z-beta.N` for a prerelease) builds all of them and publishes one GitHub release. A manual run takes a version and only uploads the builds as workflow artifacts, which is how to test the pipeline without publishing.
-- `.github/workflows/relay-image.yml` publishes the relay to `ghcr.io/<owner>/nekocode-relay`: `edge` from `main`, `latest` plus the version from stable tags, and a short-SHA tag every time. `infra/relay/docker-compose.yml` pulls `latest`.
+- `.github/workflows/release.yml` builds the Android APK, the `t3` CLI archives, and the desktop installers. Every push to `main` releases the version in `apps/server/package.json` unless that release already has `SHA256SUMS` (the publish job's last upload), so pushes without a version bump are skipped. A manual run builds any version and only publishes when "publish" is ticked.
+- `.github/workflows/relay-image.yml` publishes the relay to `ghcr.io/<owner>/nekocode-relay`: `edge` from `main`, and, called by `release.yml` after publishing, the version plus `latest` for stable versions, with a short-SHA tag every time. `infra/relay/docker-compose.yml` pulls `latest`.
 
 GitHub only offers manual runs for workflows on the default branch, so merge workflow changes to `main` before dispatching them.
 
 ## Cutting a release
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+node scripts/update-release-package-versions.ts 0.2.1
 ```
 
-The tag must be on a commit that is already pushed. A tag with a `-` suffix publishes a prerelease, which the desktop updater and `scripts/install.sh` skip.
+Commit the bumped manifests and push to `main`. The publish job creates the `v0.2.1` tag and release. A version with a `-` suffix publishes a prerelease, which the desktop updater and `scripts/install.sh` skip.
 
 ## Invariants
 
@@ -22,7 +21,7 @@ The tag must be on a commit that is already pushed. A tag with a `-` suffix publ
 - **Node pin.** `engines.node` in the root `package.json` must stay exact: the CLI is a Node single-executable build and rejects a mismatched runtime.
 - **No macOS x64 CLI.** Node SEA does not support it; Intel Macs use the desktop app.
 - **Windows desktop has no WSL runtime.** Upstream embedded the Linux CLI archive in the Windows installer for the WSL backend. The workflow does not pass `--wsl-runtime`, so the WSL backend is unavailable on Windows builds until it does.
-- **Android version codes.** The APK's version code is the workflow run number, so each release installs over the previous one. The version name comes from the tag.
+- **Android version codes.** The APK's version code is the workflow run number, so each release installs over the previous one. The version name is the release version.
 
 ## Optional signing
 

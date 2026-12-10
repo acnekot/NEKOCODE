@@ -1,11 +1,10 @@
 name: Relay image
 
 # Publishes ghcr.io/<owner>/nekocode-relay: `edge` from the default branch, `latest` and the
-# version from release tags. docker-compose.yml in infra/relay pulls `latest` by default.
+# version when release.yml publishes a release. infra/relay/docker-compose.yml pulls `latest`.
 on:
   push:
     branches: [main]
-    tags: ["v*.*.*"]
     paths:
       - "infra/relay/**"
       - "packages/**"
@@ -13,13 +12,19 @@ on:
       - "pnpm-workspace.yaml"
       - ".github/workflows/relay-image.yml"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: "Release version to tag the image with, for example 0.2.0"
+        required: true
+        type: string
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  group: relay-image-${{ github.ref }}
+  group: relay-image-${{ github.ref }}-${{ inputs.version }}
   cancel-in-progress: true
 
 jobs:
@@ -45,10 +50,10 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/nekocode-relay
           tags: |
-            type=edge,branch=main
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+            type=edge,branch=main,enable=${{ inputs.version == '' }}
+            type=semver,pattern={{version}},value=${{ inputs.version }},enable=${{ inputs.version != '' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.version }},enable=${{ inputs.version != '' && !contains(inputs.version, '-') }}
+            type=raw,value=latest,enable=${{ inputs.version != '' && !contains(inputs.version, '-') }}
             type=sha,format=short
             type=ref,event=branch,enable=${{ github.event_name == 'workflow_dispatch' }}
 

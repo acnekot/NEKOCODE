@@ -1,17 +1,21 @@
 name: Release
 
-# Push a tag like v0.1.0 to build every client and publish one GitHub release.
-# Run it by hand to build without publishing (artifacts stay on the run), or tick "publish" to
-# rebuild a release whose tag run failed.
+# Every push to main releases the version in apps/server/package.json, unless that release is
+# already complete (it has SHA256SUMS). Bump the version to ship a new release.
+# Run it by hand to build any version; tick "publish" to upload to that release.
 on:
   push:
-    tags:
-      - "v*.*.*"
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - ".github/workflows/relay-image.yml"
+      - "infra/relay/**"
   workflow_dispatch:
     inputs:
       version:
-        description: "Version for the builds, for example 0.1.0"
-        required: true
+        description: "Version for the builds, for example 0.1.0 (defaults to apps/server/package.json)"
+        required: false
         type: string
       publish:
         description: "Upload the builds to the release for this version, creating it if needed"
@@ -34,30 +38,46 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       publish: ${{ steps.version.outputs.publish }}
+      build: ${{ steps.version.outputs.build }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: apps/server/package.json
+          sparse-checkout-cone-mode: false
       - id: version
         env:
+          GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_PUBLISH: ${{ inputs.publish }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            version="${GITHUB_REF_NAME#v}"
-            publish=true
-          else
-            version="${INPUT_VERSION#v}"
-            publish="${INPUT_PUBLISH:-false}"
+          version="${INPUT_VERSION#v}"
+          if [[ -z "$version" ]]; then
+            version="$(jq -r .version apps/server/package.json)"
           fi
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Version must look like 1.2.3 or 1.2.3-beta.1; got '$version'."
             exit 1
           fi
+          build=true
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            publish=true
+            assets="$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+            if grep -qx SHA256SUMS <<<"$assets"; then
+              echo "::notice::v$version is already released; bump apps/server/package.json to ship a new one."
+              build=false
+            fi
+          else
+            publish="${INPUT_PUBLISH:-false}"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
 
   android:
     name: Android APK
     needs: meta
+    if: needs.meta.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -143,6 +163,7 @@ jobs:
   cli:
     name: CLI (${{ matrix.platform }} ${{ matrix.arch }})
     needs: meta
+    if: needs.meta.outputs.build == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -226,6 +247,7 @@ jobs:
   desktop:
     name: Desktop (${{ matrix.platform }} ${{ matrix.arch }})
     needs: meta
+    if: needs.meta.outputs.build == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -303,7 +325,7 @@ jobs:
   publish:
     name: Publish GitHub release
     needs: [meta, android, cli, desktop]
-    if: needs.meta.outputs.publish == 'true'
+    if: needs.meta.outputs.build == 'true' && needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -336,3 +358,13 @@ jobs:
             --title "nekocode $TAG" \
             --generate-notes \
             "${prerelease[@]}"
+
+  relay-image:
+    name: Relay image
+    needs: [meta, publish]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/relay-image.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
